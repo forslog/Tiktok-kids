@@ -415,12 +415,27 @@ function AppContent() {
 
   const handleUnlockWithPin = async (pin: string): Promise<boolean> => {
     const valid = await verifyParentalPin(pin, parentalPinHash);
-    if (valid) {
-      setIsParentUnlocked(true);
-      setInterfaceMode('parent');
-      return true;
+    if (!valid) return false;
+
+    // Migrate historical SHA-256/plaintext PINs immediately after successful verification.
+    if (isLegacyPinHash(parentalPinHash)) {
+      const upgradedHash = await hashParentalPin(pin);
+      setParentalPinHash(upgradedHash);
+      if (firebaseUser) {
+        try {
+          await saveFamilyMeta(firebaseUser.uid, {
+            parentalPinHash: upgradedHash,
+            pinStatus: 'active',
+          });
+        } catch (error) {
+          console.error('PIN hash migration could not be synchronized yet.', error);
+        }
+      }
     }
-    return false;
+
+    setIsParentUnlocked(true);
+    setInterfaceMode('parent');
+    return true;
   };
 
   const handleChangePinViaRecovery = async (newPin: string) => {

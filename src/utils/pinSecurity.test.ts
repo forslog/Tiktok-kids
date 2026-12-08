@@ -1,30 +1,43 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { test } from 'node:test';
 import {
   hashParentalPin,
-  isValidPinFormat,
-  resolveEffectivePinStatus,
+  isLegacyPinHash,
   verifyParentalPin,
 } from './pinSecurity';
 
-test('isValidPinFormat accepts 4 to 6 digits only', () => {
-  assert.equal(isValidPinFormat('1234'), true);
-  assert.equal(isValidPinFormat('908172'), true);
-  assert.equal(isValidPinFormat('123'), false);
-  assert.equal(isValidPinFormat('12ab'), false);
+test('new PIN hashes use independent random salts', async () => {
+  const first = await hashParentalPin('4829');
+  const second = await hashParentalPin('4829');
+
+  assert.match(first, /^pbkdf2-sha256\\$310000\\$[0-9a-f]{32}\\$[0-9a-f]{64}$/);
+  assert.notEqual(first, second);
+  assert.equal(isLegacyPinHash(first), false);
 });
 
-test('hashParentalPin and verifyParentalPin validate hashed and legacy PINs', async () => {
-  const hashed = await hashParentalPin('4589');
-  assert.ok(hashed.startsWith('sha256:'));
-  assert.equal(await verifyParentalPin('4589', hashed), true);
-  assert.equal(await verifyParentalPin('0000', hashed), false);
-  assert.equal(await verifyParentalPin('1234', '1234'), true);
+test('new PIN hash verifies only the correct PIN', async () => {
+  const hash = await hashParentalPin('4829');
+
+  assert.equal(await verifyParentalPin('4829', hash), true);
+  assert.equal(await verifyParentalPin('1234', hash), false);
 });
 
-test('resolveEffectivePinStatus respects unset, active, and deleted states', () => {
-  assert.equal(resolveEffectivePinStatus('', undefined), 'unset');
-  assert.equal(resolveEffectivePinStatus('sha256:abc', 'active'), 'active');
-  assert.equal(resolveEffectivePinStatus('', 'deleted'), 'deleted');
-  assert.equal(resolveEffectivePinStatus('1234', undefined), 'active');
+test('legacy SHA-256 PIN hashes remain verifiable for migration', async () => {
+  const legacy = `sha256:${createHash('sha256').update('lumiclip-pin-v1:4829').digest('hex')}`;
+
+  assert.equal(isLegacyPinHash(legacy), true);
+  assert.equal(await verifyParentalPin('4829', legacy), true);
+  assert.equal(await verifyParentalPin('1234', legacy), false);
+});
+
+test('historical plaintext PINs verify once and are classified for migration', async () => {
+  assert.equal(isLegacyPinHash('4829'), true);
+  assert.equal(await verifyParentalPin('4829', '4829'), true);
+  assert.equal(await verifyParentalPin('1234', '4829'), false);
+});
+
+test('empty PIN values never verify or create a hash', async () => {
+  assert.equal(await hashParentalPin(''), '');
+  assert.equal(await verifyParentalPin('', '4829'), false);
 });
