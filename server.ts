@@ -20,6 +20,43 @@ interface PinRecoveryChallenge {
 }
 
 const recoveryChallenges = new Map<string, PinRecoveryChallenge>();
+const rateLimitBuckets = new Map<string, number[]>();
+
+function isRateLimited(bucketKey: string, maxRequests: number, windowMs: number): boolean {
+  const now = Date.now();
+  const cutoff = now - windowMs;
+  const recent = (rateLimitBuckets.get(bucketKey) || []).filter((ts) => ts > cutoff);
+  if (recent.length >= maxRequests) {
+    rateLimitBuckets.set(bucketKey, recent);
+    return true;
+  }
+  recent.push(now);
+  rateLimitBuckets.set(bucketKey, recent);
+  if (rateLimitBuckets.size > 500) {
+    for (const [k, stamps] of rateLimitBuckets.entries()) {
+      if (stamps.every((ts) => ts <= cutoff)) {
+        rateLimitBuckets.delete(k);
+      }
+    }
+  }
+  return false;
+}
+
+function pruneExpiredChallenges(nowMs: number = Date.now()): void {
+  for (const [uid, entry] of recoveryChallenges.entries()) {
+    if (nowMs > entry.expiresAtMs) {
+      recoveryChallenges.delete(uid);
+    }
+  }
+}
+
+function getClientIp(req: express.Request): string {
+  const fwd = req.headers['x-forwarded-for'];
+  if (typeof fwd === 'string' && fwd.trim()) {
+    return fwd.split(',')[0].trim();
+  }
+  return req.ip || req.socket.remoteAddress || 'unknown';
+}
 
 function readFirebaseApiKey(): string {
   try {
@@ -92,6 +129,14 @@ async function startServer() {
   });
 
   app.post('/api/parent/pin-recovery/request', async (req, res) => {
+    const clientIp = getClientIp(req);
+    if (isRateLimited(`pin-req:${clientIp}`, 5, 10 * 60 * 1000)) {
+      return res.status(429).json({
+        error: 'Trop de demandes de code de récupération. Réessayez dans quelques minutes.',
+      });
+    }
+
+    pruneExpiredChallenges();
     const verified = await verifyFirebaseBearerToken(req.headers.authorization);
     if (!verified) {
       return res.status(401).json({
@@ -148,6 +193,11 @@ async function startServer() {
   });
 
   app.post('/api/parent/pin-recovery/verify', async (req, res) => {
+    const clientIp = getClientIp(req);
+    if (isRateLimited(`pin-verify:${clientIp}`, 12, 10 * 60 * 1000)) {
+      return res.status(429).json({ error: 'Trop de tentatives de vérification.' });
+    }
+    pruneExpiredChallenges();
     const verified = await verifyFirebaseBearerToken(req.headers.authorization);
     if (!verified) {
       return res.status(401).json({ error: 'Session Google Parent expirée.' });
@@ -176,6 +226,16 @@ async function startServer() {
   });
 
   app.post('/api/resolve-video', async (req, res) => {
+    const clientIp = getClientIp(req);
+    const verified = await verifyFirebaseBearerToken(req.headers.authorization);
+    const limitKey = verified ? `resolve:${verified.uid}` : `resolve-ip:${clientIp}`;
+    const maxPerMinute = verified ? 40 : 20;
+    if (isRateLimited(limitKey, maxPerMinute, 60 * 1000)) {
+      return res.status(429).json({
+        error: 'Limite de requêtes atteinte. Patientez quelques secondes avant d’importer une nouvelle vidéo.',
+      });
+    }
+
     const rawInput = typeof req.body?.url === 'string' ? req.body.url : '';
     const extractedUrl = extractSupportedUrlFromText(rawInput) || rawInput;
     const parsed = parseVideoPlatformUrl(extractedUrl);

@@ -23,7 +23,7 @@ const baseChild: FamilyProfile = {
   approvedVideoIds: [],
 };
 
-const NOW = Date.now();
+const NOW = new Date(2026, 11, 8, 14, 0, 0).getTime();
 
 function makeWatchLog(
   category: ActivityLogItem['category'],
@@ -78,6 +78,24 @@ test('locks immediately when parent sets manualAppLocked', () => {
   assert.equal(status.isManualLocked, true);
   assert.equal(status.isAppLocked, true);
   assert.equal(status.lockReason, 'manual');
+});
+
+test('locks child app automatically after bedtimeHour until 06:00', () => {
+  const nightMs = new Date(2026, 11, 8, 21, 15, 0).getTime();
+  const nightStatus = computeScreenTimeStatus(baseChild, [], nightMs);
+  assert.equal(nightStatus.isBedtimeLocked, true);
+  assert.equal(nightStatus.isAppLocked, true);
+  assert.equal(nightStatus.lockReason, 'bedtime');
+
+  const earlyMorningMs = new Date(2026, 11, 9, 5, 30, 0).getTime();
+  const earlyStatus = computeScreenTimeStatus(baseChild, [], earlyMorningMs);
+  assert.equal(earlyStatus.isBedtimeLocked, true);
+  assert.equal(earlyStatus.lockReason, 'bedtime');
+
+  const morningOkMs = new Date(2026, 11, 9, 7, 0, 0).getTime();
+  const morningStatus = computeScreenTimeStatus(baseChild, [], morningOkMs);
+  assert.equal(morningStatus.isBedtimeLocked, false);
+  assert.equal(morningStatus.isAppLocked, false);
 });
 
 test('respects limitResetAtMs so parent reset clears consumed time for the day', () => {

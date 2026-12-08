@@ -10,6 +10,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { ALL_CATEGORIES, CONTENT_NATURE_LABEL } from '../data/presets';
+import { auth } from '../firebase';
 import {
   AgeBracket,
   ContentNature,
@@ -158,9 +159,20 @@ export const AdminImportView: React.FC<AdminImportViewProps> = ({
     setImportSuccess(null);
 
     try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (auth.currentUser) {
+        try {
+          const idToken = await auth.currentUser.getIdToken();
+          if (idToken) {
+            headers.Authorization = `Bearer ${idToken}`;
+          }
+        } catch {
+          // Proceed without Bearer token if token refresh fails
+        }
+      }
       const response = await fetch('/api/resolve-video', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ url: raw }),
       });
       const data = await response.json();

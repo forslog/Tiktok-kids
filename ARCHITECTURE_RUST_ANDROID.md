@@ -40,3 +40,29 @@ Pour la première publication, activer Play App Signing et fournir le certificat
 - `rust-backend/` : API Rust Axum et moteur métier.
 - `src-tauri/` : shell Tauri 2 Desktop/Android.
 - `.github/workflows/rust-tauri-signed-apk.yml` : pipeline natif Rust/Tauri distinct du pipeline Capacitor.
+
+## Icônes multi-plateformes
+
+- **Web / PWA (`public/`)** : `kidtok-icon.jpg`, `kidtok-icon.png`, `icon-192.png`, `apple-touch-icon.png`, `favicon-32x32.png`, `favicon.ico`.
+- **Tauri Desktop (`src-tauri/icons/`)** : `32x32.png`, `128x128.png`, `128x128@2x.png`, `icon.png`, `icon.ico` référencés dans `src-tauri/tauri.conf.json`.
+- **Android Adaptive Icons (`android-res/`)** : `mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/{ic_launcher,ic_launcher_round,ic_launcher_foreground}.png`, `mipmap-anydpi-v26/*.xml` et `values/ic_launcher_background.xml` (`#09090B`), injectés automatiquement dans Capacitor et Tauri Android lors des builds CI.
+
+## Configuration Firebase Auth (`google_sign_in`) — Web & Android
+
+### 1. Android (`app.lumiclip.family`)
+Dans **Firebase Console → Paramètres du projet → Vos applications → Application Android (`app.lumiclip.family`)**, ajouter les empreintes de la clé d'upload `signing/kidtok-upload-certificate.pem` (alias `kidtok-upload`) :
+- **SHA-1** : `7A:B1:AE:BF:AE:7B:35:2A:88:CF:06:9B:8D:C6:AD:18:CA:26:94:2C`
+- **SHA-256** : `AD:F9:08:9E:B8:31:7C:3E:35:F8:2A:59:C4:B4:42:E0:00:C4:3E:14:84:FF:C4:36:B2:89:C7:FA:73:A1:9A:16`
+
+Notes Android :
+- Si **Play App Signing** est activé sur Google Play Console, ajouter également les empreintes **SHA-1** et **SHA-256** du certificat *App signing key* fourni par Google Play.
+- Pour un APK compilé avec un plugin natif Google Sign-In, exporter `google-services.json` depuis Firebase Console puis l'ajouter dans le secret GitHub Actions `FIREBASE_ANDROID_GOOGLE_SERVICES_JSON` (JSON brut ou encodé en base64).
+- `capacitor.config.json` utilise `server.androidScheme: "https"` afin que la WebView Android dispose d'un contexte sécurisé (`crypto.subtle` et redirections OAuth).
+
+### 2. Web (`signInWithPopup` / `signInWithRedirect`)
+L'authentification Google Web n'utilise **pas** de SHA-1/SHA-256 : elle repose sur les **Domaines autorisés** dans **Firebase Console → Authentication → Settings → Authorized domains** :
+- `localhost`
+- `gen-lang-client-0405000169.firebaseapp.com`
+- `ais-dev-k5wc5rep46hhjjkdqzmr4m-247033300688.europe-west1.run.app`
+- `ais-pre-k5wc5rep46hhjjkdqzmr4m-247033300688.europe-west1.run.app`
+

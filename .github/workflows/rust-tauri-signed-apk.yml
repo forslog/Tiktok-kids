@@ -84,6 +84,8 @@ jobs:
           else
             npm install --no-audit --no-fund --legacy-peer-deps
           fi
+          npm run lint
+          npx --no-install tsx --test src/utils/*.test.ts
           npm run build
           node -e '
             const fs = require("fs");
@@ -93,10 +95,21 @@ jobs:
           '
 
       - name: Build Tauri 2 Android APK
+        env:
+          FIREBASE_ANDROID_GOOGLE_SERVICES_JSON: ${{ secrets.FIREBASE_ANDROID_GOOGLE_SERVICES_JSON }}
         run: |
           npm install --no-save --no-audit --no-fund --legacy-peer-deps @tauri-apps/cli@2
           if [ ! -d "src-tauri/gen/android" ]; then
             npx tauri android init
+          fi
+          if [ -d "android-res" ] && [ -d "src-tauri/gen/android/app/src/main/res" ]; then
+            cp -rf android-res/* src-tauri/gen/android/app/src/main/res/
+          fi
+          if [ -n "$FIREBASE_ANDROID_GOOGLE_SERVICES_JSON" ] && [ -d "src-tauri/gen/android/app" ]; then
+            case "$FIREBASE_ANDROID_GOOGLE_SERVICES_JSON" in
+              \{*) printf '%s' "$FIREBASE_ANDROID_GOOGLE_SERVICES_JSON" > src-tauri/gen/android/app/google-services.json ;;
+              *) echo "$FIREBASE_ANDROID_GOOGLE_SERVICES_JSON" | base64 --decode > src-tauri/gen/android/app/google-services.json ;;
+            esac
           fi
           npx tauri android build --apk --target aarch64
 
@@ -121,10 +134,13 @@ jobs:
           "$BUILD_TOOLS_DIR/zipalign" -v -p 4 "$RAW_APK" "kidtok-tauri-aligned.apk"
 
           if [ -n "$ANDROID_KEYSTORE_MASTER_PASSWORD" ] && [ -f "signing/release.keystore.p12.enc" ]; then
+            sha256sum -c signing/release.keystore.p12.enc.sha256
             openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 \
               -in signing/release.keystore.p12.enc \
               -out release.keystore.p12 \
               -pass env:ANDROID_KEYSTORE_MASTER_PASSWORD
+            keytool -list -keystore release.keystore.p12 -storetype PKCS12 \
+              -storepass:env ANDROID_KEYSTORE_MASTER_PASSWORD -alias kidtok-upload
             OUT_APK="kidtok-rust-v${VERSION_NAME}-${GITHUB_RUN_NUMBER}-signed.apk"
             "$BUILD_TOOLS_DIR/apksigner" sign \
               --ks release.keystore.p12 \
@@ -167,7 +183,12 @@ jobs:
             echo "is_signed=false" >> "$GITHUB_OUTPUT"
           fi
 
-          "$BUILD_TOOLS_DIR/apksigner" verify --verbose "$OUT_APK"
+          "$BUILD_TOOLS_DIR/apksigner" verify --verbose --print-certs "$OUT_APK"
+          if [ -f "signing/kidtok-upload-certificate.pem" ]; then
+            echo "=== Firebase Android google_sign_in SHA Fingerprints (app.lumiclip.family) ==="
+            openssl x509 -in signing/kidtok-upload-certificate.pem -noout -fingerprint -sha1
+            openssl x509 -in signing/kidtok-upload-certificate.pem -noout -fingerprint -sha256
+          fi
           sha256sum "$OUT_APK" > "${OUT_APK}.sha256"
 
           echo "apk_path=${OUT_APK}" >> "$GITHUB_OUTPUT"

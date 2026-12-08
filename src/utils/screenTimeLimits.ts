@@ -29,11 +29,30 @@ export interface ScreenTimeStatus {
   remainingTotalSeconds: number;
   remainingTotalMinutes: number;
   isManualLocked: boolean;
+  isBedtimeLocked: boolean;
   isTotalTimeLocked: boolean;
   isAppLocked: boolean;
-  lockReason: 'manual' | 'total_time' | null;
+  lockReason: 'manual' | 'bedtime' | 'total_time' | null;
   exhaustedCategories: VideoCategory[];
   themes: ThemeScreenTimeUsage[];
+}
+
+export function parseBedtimeMinutes(bedtimeHour: string): number | null {
+  const match = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec((bedtimeHour || '').trim());
+  if (!match) return null;
+  return Number(match[1]) * 60 + Number(match[2]);
+}
+
+export function isPastBedtime(bedtimeHour: string, nowMs: number = Date.now()): boolean {
+  const bedtimeMinutes = parseBedtimeMinutes(bedtimeHour);
+  if (bedtimeMinutes === null) return false;
+  const d = new Date(nowMs);
+  const currentMinutes = d.getHours() * 60 + d.getMinutes();
+  const morningEndMinutes = 6 * 60;
+  if (bedtimeMinutes >= morningEndMinutes) {
+    return currentMinutes >= bedtimeMinutes || currentMinutes < morningEndMinutes;
+  }
+  return currentMinutes >= bedtimeMinutes && currentMinutes < morningEndMinutes;
 }
 
 export function isSameLocalDay(aMs: number, bMs: number): boolean {
@@ -146,11 +165,15 @@ export function computeScreenTimeStatus(
   const totalLimitSeconds = totalLimitMinutes * 60;
   const remainingTotalSeconds = Math.max(0, totalLimitSeconds - totalWatchedSeconds);
   const isManualLocked = profile.role === 'child' && Boolean(profile.manualAppLocked);
+  const isBedtimeLocked =
+    profile.role === 'child' && isPastBedtime(profile.bedtimeHour, nowMs);
   const isTotalTimeLocked =
     profile.role === 'child' && totalWatchedSeconds >= totalLimitSeconds;
-  const isAppLocked = isManualLocked || isTotalTimeLocked;
+  const isAppLocked = isManualLocked || isBedtimeLocked || isTotalTimeLocked;
   const lockReason = isManualLocked
     ? 'manual'
+    : isBedtimeLocked
+    ? 'bedtime'
     : isTotalTimeLocked
     ? 'total_time'
     : null;
@@ -166,6 +189,7 @@ export function computeScreenTimeStatus(
     remainingTotalSeconds,
     remainingTotalMinutes: Math.ceil(remainingTotalSeconds / 60),
     isManualLocked,
+    isBedtimeLocked,
     isTotalTimeLocked,
     isAppLocked,
     lockReason,

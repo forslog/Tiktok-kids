@@ -718,8 +718,10 @@ export const ChildTikTokShell: React.FC<ChildTikTokShellProps> = ({
                   KidTok est verrouillé
                 </h1>
                 <p className="text-xs text-zinc-300 leading-relaxed">
-                  {screenTimeStatus.isManualLocked
+                  {screenTimeStatus.lockReason === 'manual'
                     ? `L’espace de ${activeProfile.name} a été verrouillé par les parents.`
+                    : screenTimeStatus.lockReason === 'bedtime'
+                    ? `Pause du soir active depuis ${activeProfile.bedtimeHour} — l’application est verrouillée jusqu’au matin.`
                     : `La durée totale autorisée aujourd’hui (${screenTimeStatus.totalLimitMinutes} min) est atteinte pour ${activeProfile.name}.`}
                 </p>
                 {(activeProfile.schoolLevel || activeProfile.childAge) && (

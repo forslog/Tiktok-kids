@@ -712,8 +712,10 @@ export const ParentalControlView: React.FC<ParentalControlViewProps> = ({
                 </p>
                 <p className="text-xs text-slate-600 tabular-nums">
                   {managedChildScreenTime.isAppLocked
-                    ? managedChildScreenTime.isManualLocked
+                    ? managedChildScreenTime.lockReason === 'manual'
                       ? 'Application verrouillée manuellement par le parent.'
+                      : managedChildScreenTime.lockReason === 'bedtime'
+                      ? `Pause du soir active (${managedChild.bedtimeHour} – 06:00) — l’app enfant est verrouillée.`
                       : `Durée totale quotidienne atteinte (${managedChildScreenTime.totalLimitMinutes} min) — l’app enfant est verrouillée.`
                     : `Temps restant avant verrouillage : ${managedChildScreenTime.remainingTotalMinutes} min sur ${managedChildScreenTime.totalLimitMinutes} min.`}
                 </p>

@@ -348,6 +348,7 @@ function AppContent() {
       }
     } else if (target?.role === 'parent') {
       setInterfaceMode('parent');
+      setActiveView('parental');
       if (firebaseUser && pinStatus === 'deleted') {
         setIsParentUnlocked(true);
       }
@@ -808,31 +809,47 @@ function AppContent() {
 
   const handlePublishStudioVideo = (newVideo: VideoItem) => {
     setVideos((prev) => [newVideo, ...prev]);
+    const updatedProfiles: FamilyProfile[] = [];
     if (newVideo.moderationStatus === 'approved') {
       setProfiles((prev) =>
-        prev.map((p) =>
-          p.role === 'child'
-            ? { ...p, approvedVideoIds: [newVideo.id, ...p.approvedVideoIds] }
-            : p,
-        ),
+        prev.map((p) => {
+          if (p.role !== 'child') return p;
+          const nextProfile = {
+            ...p,
+            approvedVideoIds: [newVideo.id, ...p.approvedVideoIds].slice(0, 100),
+          };
+          updatedProfiles.push(nextProfile);
+          return nextProfile;
+        }),
       );
     }
     if (firebaseUser) {
       void createVideoDoc(firebaseUser.uid, { ...newVideo, localVideoUrl: undefined });
+      for (const prof of updatedProfiles) {
+        void saveProfileDoc(firebaseUser.uid, prof);
+      }
     }
   };
 
   const handleImportAdminVideo = (imported: VideoItem) => {
     setVideos((prev) => [imported, ...prev]);
+    const updatedProfiles: FamilyProfile[] = [];
     setProfiles((prev) =>
-      prev.map((p) =>
-        p.role === 'child' || p.role === 'parent'
-          ? { ...p, approvedVideoIds: [imported.id, ...p.approvedVideoIds] }
-          : p,
-      ),
+      prev.map((p) => {
+        if (p.role !== 'child' && p.role !== 'parent') return p;
+        const nextProfile = {
+          ...p,
+          approvedVideoIds: [imported.id, ...p.approvedVideoIds].slice(0, 100),
+        };
+        updatedProfiles.push(nextProfile);
+        return nextProfile;
+      }),
     );
     if (firebaseUser) {
       void createVideoDoc(firebaseUser.uid, imported);
+      for (const prof of updatedProfiles) {
+        void saveProfileDoc(firebaseUser.uid, prof);
+      }
     }
   };
 
@@ -1175,7 +1192,9 @@ function AppContent() {
             </div>
 
             <div className="space-y-2">
-              {profiles.map((prof) => {
+              {profiles
+                .filter((prof) => interfaceMode !== 'child' || prof.role === 'child')
+                .map((prof) => {
                 const isSelected = prof.id === activeProfile?.id;
                 return (
                   <button

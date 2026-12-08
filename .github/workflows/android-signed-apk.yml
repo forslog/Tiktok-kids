@@ -80,12 +80,23 @@ jobs:
           npm run build
 
       - name: Prepare Capacitor Android project
+        env:
+          FIREBASE_ANDROID_GOOGLE_SERVICES_JSON: ${{ secrets.FIREBASE_ANDROID_GOOGLE_SERVICES_JSON }}
         run: |
           if [ ! -d "android" ]; then
             npm install --no-save --no-audit --no-fund --legacy-peer-deps @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
             npx cap add android
           fi
           npx cap sync android
+          if [ -d "android-res" ] && [ -d "android/app/src/main/res" ]; then
+            cp -rf android-res/* android/app/src/main/res/
+          fi
+          if [ -n "$FIREBASE_ANDROID_GOOGLE_SERVICES_JSON" ]; then
+            case "$FIREBASE_ANDROID_GOOGLE_SERVICES_JSON" in
+              \{*) printf '%s' "$FIREBASE_ANDROID_GOOGLE_SERVICES_JSON" > android/app/google-services.json ;;
+              *) echo "$FIREBASE_ANDROID_GOOGLE_SERVICES_JSON" | base64 --decode > android/app/google-services.json ;;
+            esac
+          fi
 
       - name: Inject Android versionCode and versionName
         env:
@@ -147,7 +158,12 @@ jobs:
             --key-pass "env:ANDROID_KEYSTORE_MASTER_PASSWORD" \
             --out "$OUT_APK" \
             "kidtok-aligned.apk"
-          "$BUILD_TOOLS_DIR/apksigner" verify --verbose "$OUT_APK"
+          "$BUILD_TOOLS_DIR/apksigner" verify --verbose --print-certs "$OUT_APK"
+          if [ -f "signing/kidtok-upload-certificate.pem" ]; then
+            echo "=== Firebase Android google_sign_in SHA Fingerprints (app.lumiclip.family) ==="
+            openssl x509 -in signing/kidtok-upload-certificate.pem -noout -fingerprint -sha1
+            openssl x509 -in signing/kidtok-upload-certificate.pem -noout -fingerprint -sha256
+          fi
           sha256sum "$OUT_APK" > "${OUT_APK}.sha256"
           echo "apk_path=${OUT_APK}" >> "$GITHUB_OUTPUT"
           echo "sha_path=${OUT_APK}.sha256" >> "$GITHUB_OUTPUT"
@@ -167,10 +183,10 @@ jobs:
           retention-days: 30
 
       - name: Publish GitHub Release for signed build
-        if: steps.sign.outputs.is_signed == 'true'
+        if: startsWith(github.ref, 'refs/tags/v') && steps.sign.outputs.is_signed == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ steps.version.outputs.version_name }}
+          tag_name: ${{ github.ref_name }}
           target_commitish: ${{ github.sha }}
           files: |
             ${{ steps.sign.outputs.apk_path }}
