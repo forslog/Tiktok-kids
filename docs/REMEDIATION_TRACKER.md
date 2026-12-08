@@ -33,7 +33,7 @@ Règle : ne déclarer un chantier terminé qu'avec une preuve de code et, lorsqu
 | P0 | Liaison d'appareils | Le QR actuel est une sélection de profil locale, pas une association d'identité sécurisée multi-appareils. Remplacer par un jeton aléatoire à usage unique, validé côté serveur, avec expiration et révocation. |
 | P0 | Autorisations parent/enfant | Firestore identifie actuellement le propriétaire par UID ; les rôles parent/enfant sont des données applicatives. Introduire des identités/claims ou des sessions appareil contrôlées côté serveur avant de prétendre à une séparation de privilèges. |
 | P0 | Temps d'écran | La lecture des événements du jour n'est plus plafonnée à 100 pour l'application des quotas ; toutefois les événements restent écrits par le client et peuvent être falsifiés. Déplacer la comptabilisation et l'application des quotas vers une autorité serveur, avec agrégats journaliers transactionnels. |
-| P1 | API Axum | Le serveur autonome écoute sur toutes les interfaces et utilise CORS permissif ; ses routes resolve/moderate n'ont pas d'authentification. Ne pas exposer ce service publiquement avant contrôle d'accès, CORS explicite, limitation de débit et décision de déploiement. |
+| P1 | API Axum | Corrigé partiellement : loopback par défaut et CORS explicite. Les routes n'ont toujours pas d'authentification Firebase ; ne pas exposer publiquement avant contrôle d'accès et limitation de débit. |
 | P1 | Modération | Le filtre lexical ne constitue pas une modération fiable pour mineurs. Ajouter détection PII/contextuelle et un parcours de revue humaine. |
 | P1 | Règles Firestore | Ajouter tests automatisés via Emulator pour vérifier qu'un client enfant ne peut pas approuver du contenu, changer les limites, écrire des durées arbitraires ou accéder à une autre famille. |
 | P1 | Résilience Cloud | Vérifier configuration du proxy de confiance et comportement du rate limiting derrière le proxy réellement utilisé en production. |
@@ -55,8 +55,8 @@ Règle : ne déclarer un chantier terminé qu'avec une preuve de code et, lorsqu
 | Résolution vidéo | Authentification Firebase obligatoire pour importer ; limite IP pré-authentification et limite UID après authentification. | `42f0e1a` — Android CI verte |
 | SSRF indirect Node | Pas de redirection suivie ; taille de corps bornée ; URL à identifiants/ports non standards rejetées. | `6fc2e34` — 48 tests passés, Android CI verte |
 | SSRF Rust | Redirections reqwest désactivées ; identifiants et ports explicites non standards rejetés. | `4b8897a` — Rust CI verte |
-| API Axum locale | Écoute sur loopback par défaut ; CORS limité aux origines locales/Tauri/Capacitor ; adresse réseau configurable explicitement. | `0290dba`, `e99b336` — validation CI en cours |
-| Pipeline web | Séparation des commandes typecheck, ESLint Firestore et tests unitaires. | À valider dans le run du commit de documentation |
+| API Axum locale | Écoute sur loopback par défaut ; CORS limité aux origines locales/Tauri/Capacitor ; adresse réseau configurable explicitement. | `0290dba`, `e99b336` — Rust CI verte, 7 tests réussis |
+| Pipeline web | Séparation des commandes typecheck, ESLint Firestore et tests unitaires. | Android run #44 `48148431307` : étapes de validation et build réussies |
 
 ### Limites qui restent bloquantes
 
