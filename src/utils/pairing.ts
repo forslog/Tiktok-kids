@@ -24,6 +24,32 @@ export function buildPairingSession(
   };
 }
 
+
+/**
+ * Pairing is currently local-session only. This validator prevents stale,
+ * guessed, replayed or URL-injected codes from changing the active profile.
+ * It does not authenticate a remote device or grant Firestore access.
+ */
+export function getPairingClaimError(
+  session: PairingSession | null,
+  code: string,
+  nowMs = Date.now(),
+): string | null {
+  if (!session) {
+    return 'Aucune session parent active sur cet appareil. La liaison distante entre appareils n’est pas encore disponible.';
+  }
+  if (session.claimedDeviceName) {
+    return 'Ce code a déjà été utilisé. Générez un nouveau code depuis l’espace parent.';
+  }
+  if (!Number.isFinite(session.expiresAtMs) || nowMs >= session.expiresAtMs) {
+    return 'Ce code a expiré. Générez un nouveau QR Code depuis l’espace parent.';
+  }
+  if (session.code !== code.trim().toUpperCase()) {
+    return 'Code invalide. Vérifiez le code affiché dans l’espace parent.';
+  }
+  return null;
+}
+
 export interface ParsedPairingInput {
   code: string;
   profileId?: string;

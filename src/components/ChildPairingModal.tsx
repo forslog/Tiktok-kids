@@ -39,7 +39,7 @@ export const ChildPairingModal: React.FC<ChildPairingModalProps> = ({
       (p) => p.id === (parsed.profileId || activePairing?.profileId),
     );
     setSuccessMsg(
-      `Appareil lié avec succès au profil ${matchedProfile?.name || 'Enfant'}.`,
+      `Profil ${matchedProfile?.name || 'Enfant'} sélectionné sur cette session. Aucun nouvel appareil distant n’a été autorisé.`,
     );
   };
 
@@ -55,7 +55,7 @@ export const ChildPairingModal: React.FC<ChildPairingModalProps> = ({
           <div className="flex items-center gap-2">
             <QrCode className="w-5 h-5 text-blue-600" aria-hidden="true" />
             <h2 id="child-qr-modal-title" className="text-lg font-display font-semibold text-slate-900">
-              Lier cet appareil enfant par QR Code
+              Valider un code de profil local
             </h2>
           </div>
           <button
@@ -69,7 +69,7 @@ export const ChildPairingModal: React.FC<ChildPairingModalProps> = ({
         </div>
 
         <p className="text-xs text-slate-600 leading-relaxed">
-          Scannez le QR Code affiché sur l’application Parent (ou saisissez le code à 4 chiffres généré par le parent) pour activer la protection et la sélection vidéo de votre enfant.
+          Limitation de sécurité : cette version valide uniquement une session parent déjà présente sur ce même appareil/navigateur. Un QR scanné sur un autre appareil ne crée pas encore une autorisation distante ni un accès Firestore.
         </p>
 
         {activePairing && (
@@ -144,7 +144,7 @@ export const ChildPairingModal: React.FC<ChildPairingModalProps> = ({
               type="submit"
               className="px-4 py-2 bg-blue-600 text-white text-xs font-medium rounded-lg hover:bg-blue-700"
             >
-              Lier l’appareil
+              Valider le code
             </button>
           </div>
         </form>

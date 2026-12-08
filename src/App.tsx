@@ -58,7 +58,7 @@ import {
   VideoItem,
 } from './types';
 import { isSupportedLanguage } from './utils/localization';
-import { buildPairingSession, parsePairingInput } from './utils/pairing';
+import { buildPairingSession, getPairingClaimError } from './utils/pairing';
 import {
   hashParentalPin,
   isLegacyPinHash,
@@ -202,21 +202,6 @@ function AppContent() {
   const [authReady, setAuthReady] = useState<boolean>(false);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
 
-  // Handle ?pair=LUMI-XXXX&profile=... QR link on load
-  useEffect(() => {
-    const parsed = parsePairingInput(window.location.href);
-    if (!parsed) return;
-    if (parsed.profileId) {
-      const target = profiles.find((p) => p.id === parsed.profileId && p.role === 'child');
-      if (target) {
-        setActiveProfileId(target.id);
-        setInterfaceMode('child');
-        setIsParentUnlocked(false);
-        setActiveView('feed');
-        setPairingBannerMsg(`Appareil lié par QR Code au profil ${target.name}.`);
-      }
-    }
-  }, []);
 
   // Persist local copy
   useEffect(() => {
@@ -581,51 +566,25 @@ function AppContent() {
     profileId?: string,
     deviceName = 'Appareil Enfant',
   ): string | null => {
-    if (activePairing && activePairing.code !== code) {
-      return `Code invalide. Le code parent actif est ${activePairing.code}.`;
-    }
-    if (!activePairing && !profileId) {
-      return 'Aucun QR Code actif trouvé. Demandez au parent de générer un QR Code dans son espace.';
-    }
+    const claimError = getPairingClaimError(activePairing, code);
+    if (claimError) return claimError;
 
-    const targetProfileId = profileId || activePairing?.profileId;
-    const targetProfile =
-      profiles.find((p) => p.id === targetProfileId && p.role === 'child') ||
-      profiles.find((p) => p.role === 'child');
-
+    // Never trust a profileId supplied by a QR URL or typed input.
+    const targetProfile = profiles.find(
+      (p) => p.id === activePairing?.profileId && p.role === 'child',
+    );
     if (!targetProfile) {
-      return 'Profil enfant introuvable.';
+      return 'Le profil associé à cette session parent est introuvable.';
     }
 
     setActiveProfileId(targetProfile.id);
     setInterfaceMode('child');
     setIsParentUnlocked(false);
     setActiveView('feed');
-    setPairingBannerMsg(`Appareil "${deviceName}" lié par QR Code au profil ${targetProfile.name}.`);
-
-    if (activePairing) {
-      setActivePairing({ ...activePairing, claimedDeviceName: deviceName });
-    }
-
-    const firstVid = videos[0];
-    if (firstVid) {
-      const pairedDevice: ConnectedDevice = {
-        id: `dev-qr-${targetProfile.id}`,
-        deviceName,
-        deviceType: 'mobile',
-        lastVideoId: firstVid.id,
-        lastVideoTitle: firstVid.title,
-        lastPositionSec: 0,
-        lastActiveAtMs: Date.now(),
-      };
-      setDevices((prev) => {
-        const filtered = prev.filter((d) => d.id !== pairedDevice.id);
-        return [pairedDevice, ...filtered];
-      });
-      if (firebaseUser) {
-        void upsertDeviceState(firebaseUser.uid, pairedDevice);
-      }
-    }
+    setPairingBannerMsg(
+      `Profil ${targetProfile.name} sélectionné sur cette session. Aucun nouvel appareil distant n’a été autorisé.`,
+    );
+    setActivePairing({ ...activePairing!, claimedDeviceName: deviceName });
 
     return null;
   };
