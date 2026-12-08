@@ -75,6 +75,15 @@ Règle : ne déclarer un chantier terminé qu'avec une preuve de code et, lorsqu
 - Rust run — `48147336556`, commit `e99b336` : rustfmt et 7 tests backend réussis.
 - APK le plus récent : `v1.0.0+44`, préversion, 8 899 741 octets. SHA-256 : `78e2309ed4c0bb9702dcdd27e01d3c400d4d7ee6660107bc748333ffd205ed6e` ; le fichier `.sha256` est publié comme second asset.
 
+### Validation Firestore et release — 8 décembre 2026
+
+- Android run **#46** — `48174586975`, commit `dde5dc5d` : typecheck, ESLint, tests unitaires, tests Firestore Emulator, build web/Capacitor, APK signé, checksum et publication GitHub Release réussis.
+- Release `v1.0.0+46` : APK signé de 8 899 741 octets ; SHA-256 `5c8cad0cdcaf31650ade52ee3454b795ed587036010ac5c3e12608c076ac14f8`.
+- Audit de configuration : l'application utilise la base nommée `ai-studio-a3c2f37e-3e16-4f2f-9045-01d3826540b5`, tandis que la configuration Emulator initiale ne déclarait que `(default)`. La CLI Firebase permet de mapper explicitement des règles par base ; voir la [documentation Firebase CLI](https://firebase.google.com/docs/cli#config-commands).
+- Correctif `a3987be` : association explicite de `firestore.rules` aux bases `(default)` et nommée ; test statique ajouté pour empêcher une divergence entre `firebase-applet-config.json` et `firebase.json`.
+- Android run **#47** — `48178677720`, commit `a3987beb` : tests et build web terminés avec succès ; compilation APK encore en cours à la dernière vérification. Ne pas le compter comme release validée avant la fin du job.
+- ADR `docs/ADR-001-child-device-identity.md` : architecture proposée pour l'identité enfant, invitations à usage unique, membership révocable, autorisations et migration sans perte. Cette architecture n'est pas encore implémentée ni déployée.
+
 ### Tests d'intégration Firestore — première tranche
 
 - Ajout de `firebase.json` avec Firestore Emulator local sur le port 8080.
