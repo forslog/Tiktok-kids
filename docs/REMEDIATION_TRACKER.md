@@ -81,7 +81,7 @@ Règle : ne déclarer un chantier terminé qu'avec une preuve de code et, lorsqu
 - Release `v1.0.0+46` : APK signé de 8 899 741 octets ; SHA-256 `5c8cad0cdcaf31650ade52ee3454b795ed587036010ac5c3e12608c076ac14f8`.
 - Audit de configuration : l'application utilise la base nommée `ai-studio-a3c2f37e-3e16-4f2f-9045-01d3826540b5`, tandis que la configuration Emulator initiale ne déclarait que `(default)`. La CLI Firebase permet de mapper explicitement des règles par base ; voir la [documentation Firebase CLI](https://firebase.google.com/docs/cli#config-commands).
 - Correctif `a3987be` : association explicite de `firestore.rules` aux bases `(default)` et nommée ; test statique ajouté pour empêcher une divergence entre `firebase-applet-config.json` et `firebase.json`.
-- Android run **#47** — `48178677720`, commit `a3987beb` : tests et build web terminés avec succès ; compilation APK encore en cours à la dernière vérification. Ne pas le compter comme release validée avant la fin du job.
+- Android run **#47** — `48178677720`, commit `a3987beb` : tests, build web/Capacitor, APK signé, checksum et publication GitHub Release réussis. Release `v1.0.0+47`, APK 8 899 741 octets ; SHA-256 `691ad411cae22b62989a27d7d8012b72c8bd604132615ce87a735ba93d922fb9`.
 - ADR `docs/ADR-001-child-device-identity.md` : architecture proposée pour l'identité enfant, invitations à usage unique, membership révocable, autorisations et migration sans perte. Cette architecture n'est pas encore implémentée ni déployée.
 
 ### Backend d'appairage sécurisé — première tranche (code non déployé)
@@ -93,6 +93,13 @@ Règle : ne déclarer un chantier terminé qu'avec une preuve de code et, lorsqu
 - Aucun custom claim n'est utilisé : le membership Firestore actif est l'autorité de révocation. Cela évite de dépendre du rafraîchissement d'un ID token après révocation.
 - Tests Emulator ajoutés : hash seul stocké, revendication valide, rejeu, expiration, deux claims concurrents (un seul gagnant), révocation et seconde révocation.
 - Le client et les règles Firestore de production ne sont pas encore basculés. Le backend doit être déployé avant activation du parcours QR distant.
+
+### Backend d'appairage — état CI du lot du 8 décembre
+
+- Commit backend : `ae87393`.
+- Android run **#48** — `48179711210` : installation des dépendances, compilation Firebase Functions, typecheck, lint, tests unitaires, tests Firestore Emulator (règles et cinq tests transactionnels), build Vite et préparation Capacitor réussis.
+- La compilation APK et sa signature étaient encore en cours lors de cette mise à jour ; aucune release #48 n'est déclarée à ce stade.
+- Commit documentaire `c641737` : ADR aligné sur le modèle retenu (membership Firestore actif, sans custom claims).
 
 ### Tests d'intégration Firestore — première tranche
 
