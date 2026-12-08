@@ -98,7 +98,7 @@ Règle : ne déclarer un chantier terminé qu'avec une preuve de code et, lorsqu
 
 - Commit backend : `ae87393`.
 - Android run **#48** — `48179711210` : installation des dépendances, compilation Firebase Functions, typecheck, lint, tests unitaires, tests Firestore Emulator (règles et cinq tests transactionnels), build Vite et préparation Capacitor réussis.
-- La compilation APK et sa signature étaient encore en cours lors de cette mise à jour ; aucune release #48 n'est déclarée à ce stade.
+- Build APK, signature, vérification, checksum, upload et publication GitHub Release terminés avec succès. Release `v1.0.0+48`, APK 8 899 741 octets ; SHA-256 `71d12d618dcf94e29045e4cd47a90b11ed9eec43c093c7fafb78567b4e7c1860`.
 - Commit documentaire `c641737` : ADR aligné sur le modèle retenu (membership Firestore actif, sans custom claims).
 
 ### Tests d'intégration Firestore — première tranche
