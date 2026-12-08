@@ -97,3 +97,29 @@ test('anonymous child identity is denied until an explicit membership model exis
   await assertFails(getDoc(doc(db, 'families/owner-uid')));
   await assertFails(getDoc(doc(db, 'families/owner-uid/profiles/child-profile')));
 });
+
+test('the app named Firestore database is explicitly mapped to the secured rules file', () => {
+  const appConfig = JSON.parse(
+    readFileSync(new URL('../firebase-applet-config.json', import.meta.url), 'utf8'),
+  ) as { firestoreDatabaseId?: string };
+  const firebaseConfig = JSON.parse(
+    readFileSync(new URL('../firebase.json', import.meta.url), 'utf8'),
+  ) as {
+    firestore?: { database?: string; rules?: string } | { database?: string; rules?: string }[];
+  };
+
+  assert.ok(appConfig.firestoreDatabaseId, 'The app must declare its Firestore database ID.');
+  const databaseConfigs = Array.isArray(firebaseConfig.firestore)
+    ? firebaseConfig.firestore
+    : firebaseConfig.firestore
+      ? [firebaseConfig.firestore]
+      : [];
+
+  assert.ok(
+    databaseConfigs.some(
+      (entry) =>
+        entry.database === appConfig.firestoreDatabaseId && entry.rules === 'firestore.rules',
+    ),
+    `Firestore database "${appConfig.firestoreDatabaseId}" must explicitly load firestore.rules.`,
+  );
+});
