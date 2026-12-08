@@ -15,11 +15,11 @@ KidTok est une application vidéo courte conçue pour les familles et les mineur
 
 ### 2. Page Web du Parent & Sécurité
 - **Connexion Google (`google_sign_in`) obligatoire** à l’ouverture de l’espace Parent.
-- **Définition du code PIN dès la 1ère connexion** (4 à 6 chiffres, haché en SHA-256 côté client avant sauvegarde Firestore).
+- **Définition du code PIN dès la 1ère connexion** (4 à 6 chiffres, PBKDF2-SHA256 avec 310 000 itérations et sel aléatoire de 128 bits ; migration des anciens formats après vérification réussie).
 - **Modification ou suppression du code PIN via récupération par e-mail** :
   - Code OTP à 6 chiffres envoyé par e-mail via `/api/parent/pin-recovery/request` (avec `RESEND_API_KEY` et vérification du jeton Firebase).
   - Ré-authentification directe du compte Google vérifié (`reauthenticateWithPopup`) pour changer ou supprimer le PIN en toute sécurité.
-- **Contrôle parental & liaison QR Code** : sélection des vidéos autorisées, mode liste blanche stricte, tranches d’âge (`6-9`, `10-13`, `14-17`), limite quotidienne, heure de pause du soir et génération de QR code d’appairage enfant.
+- **Contrôle parental & sélection de profil par QR local** : sélection des vidéos autorisées, mode liste blanche stricte, tranches d’âge (`6-9`, `10-13`, `14-17`), limite quotidienne et heure de pause du soir. Attention : le QR actuel ne crée pas encore une identité enfant distante ni une autorisation Firestore sur un nouvel appareil ; l’interface l’indique explicitement.
 - **Rapports d’activité détaillés** : temps de visionnage, répartition par catégorie, appareils synchronisés et journal de modération.
 
 ### 3. Publication par collage de lien & Génération multilingue automatique
@@ -46,15 +46,17 @@ L’application écoute par défaut sur `http://localhost:3000`.
 
 ### Tests & Vérifications
 ```bash
-# Tests unitaires (modération, recommandations, appairage, localisation, sécurité PIN)
-npx --yes tsx --test src/utils/*.test.ts
+# Validation TypeScript
+npm run typecheck
 
-# Validation TypeScript & Build production
+# Tests unitaires
+npm run test
+
+# Analyse ESLint des règles de sécurité Firestore
 npm run lint
-npm run build
 
-# Validation ESLint des règles de sécurité Firestore
-npx eslint firestore.rules
+# Build production
+npm run build
 ```
 
 ---

@@ -75,8 +75,9 @@ jobs:
           else
             npm install --no-audit --no-fund --legacy-peer-deps
           fi
+          npm run typecheck
           npm run lint
-          npx --no-install tsx --test src/utils/*.test.ts
+          npm run test
           npm run build
 
       - name: Prepare Capacitor Android project

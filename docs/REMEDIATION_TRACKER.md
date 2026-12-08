@@ -46,3 +46,23 @@ Règle : ne déclarer un chantier terminé qu'avec une preuve de code et, lorsqu
 3. Ne pas faire du client la source de vérité des limites de temps ou de la modération.
 4. Ne pas exposer Axum publiquement avec CORS permissif et routes non authentifiées.
 5. Une étape CI en cours ou un commit publié ne vaut pas validation verte.
+
+## Remédiations ajoutées lors de la passe du 8 décembre
+
+| Chantier | Correction | Preuve / état |
+|---|---|---|
+| QR — profil arbitraire | Un QR ne peut plus sélectionner un profil arbitraire via le paramètre URL ; code expiré ou déjà utilisé refusé ; aucun faux appareil distant n'est créé. | `8427224`, `1e97312` — Android CI verte |
+| Résolution vidéo | Authentification Firebase obligatoire pour importer ; limite IP pré-authentification et limite UID après authentification. | `42f0e1a` — Android CI verte |
+| SSRF indirect Node | Pas de redirection suivie ; taille de corps bornée ; URL à identifiants/ports non standards rejetées. | `6fc2e34` — 48 tests passés, Android CI verte |
+| SSRF Rust | Redirections reqwest désactivées ; identifiants et ports explicites non standards rejetés. | `4b8897a` — Rust CI verte |
+| API Axum locale | Écoute sur loopback par défaut ; CORS limité aux origines locales/Tauri/Capacitor ; adresse réseau configurable explicitement. | `0290dba`, `e99b336` — validation CI en cours |
+| Pipeline web | Séparation des commandes typecheck, ESLint Firestore et tests unitaires. | À valider dans le run du commit de documentation |
+
+### Limites qui restent bloquantes
+
+- Pairing distant réel : nécessite une identité Firebase enfant indépendante, un jeton à usage unique créé côté parent, une révocation et des règles Firestore dédiées. La version actuelle ne doit pas être présentée comme un pairing multi-appareil.
+- Temps d'écran : les journaux clients ne constituent pas une source de vérité anti-triche. Une comptabilisation serveur et des agrégats transactionnels restent nécessaires.
+- Séparation parent/enfant : tant que les appareils partagent l'UID Firebase du parent, les règles Firestore ne peuvent pas distinguer le parent d'un client enfant qui utilise le même compte.
+- API Rust distante : pas d'authentification Firebase dans Axum. L'exposition Internet reste interdite ; CORS n'est pas un mécanisme d'authentification.
+- Modération mineurs : les règles lexicales ne remplacent pas une modération contextuelle et une gestion de signalements/revue humaine.
+- Rate limiting Node : le compteur reste en mémoire par instance ; il ne résiste pas à la montée en charge multi-instance. Utiliser une limite partagée (Redis/Cloud Armor ou équivalent) avant un déploiement à grande échelle.

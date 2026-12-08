@@ -66,3 +66,9 @@ L'authentification Google Web n'utilise **pas** de SHA-1/SHA-256 : elle repose s
 - `ais-dev-k5wc5rep46hhjjkdqzmr4m-247033300688.europe-west1.run.app`
 - `ais-pre-k5wc5rep46hhjjkdqzmr4m-247033300688.europe-west1.run.app`
 
+## Sécurité du serveur Rust local
+
+- Le serveur Axum écoute par défaut sur `127.0.0.1` ; une exposition réseau doit être explicitement demandée avec `BIND_ADDRESS`.
+- CORS est limité aux origines locales de développement et aux origines Tauri/Capacitor connues.
+- Ne pas exposer directement les routes Axum sur Internet : elles ne disposent pas encore d'une authentification Firebase côté Rust. Pour un déploiement distant, placer le service derrière une passerelle authentifiée et filtrer l'accès réseau.
+- Les résolveurs Node et Rust n'acceptent pas les URL avec identifiants ou ports non standards et ne suivent pas les redirections des fournisseurs de métadonnées.
