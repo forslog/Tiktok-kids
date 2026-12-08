@@ -41,7 +41,12 @@ export function parseVideoPlatformUrl(rawUrl: string): ParsedPlatformVideo | nul
     return null;
   }
 
-  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+  if (
+    (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') ||
+    parsed.username !== '' ||
+    parsed.password !== '' ||
+    (parsed.port !== '' && parsed.port !== '80' && parsed.port !== '443')
+  ) {
     return null;
   }
 

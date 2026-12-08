@@ -6,6 +6,7 @@ import 'dotenv/config';
 import express from 'express';
 import { resolveClientIp } from './src/utils/requestIp';
 import { resolveServerPort } from './src/utils/serverConfig';
+import { fetchBoundedMetadataText } from './src/utils/boundedMetadataFetch';
 import { createServer as createViteServer } from 'vite';
 import { generateMultilingualVideoMetadata } from './server-ai.ts';
 import { extractSupportedUrlFromText } from './src/utils/localization.ts';
@@ -261,9 +262,13 @@ async function startServer() {
       if (parsed.platform === 'youtube') {
         thumbnailUrl = `https://i.ytimg.com/vi/${parsed.videoId}/hqdefault.jpg`;
         const oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(parsed.canonicalUrl)}&format=json`;
-        const response = await fetch(oembedUrl, { signal: AbortSignal.timeout(4000) });
-        if (response.ok) {
-          const data = (await response.json()) as {
+        const response = await fetchBoundedMetadataText(
+          oembedUrl,
+          { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(4000) },
+          64 * 1024,
+        );
+        if (response) {
+          const data = JSON.parse(response.text) as {
             title?: string;
             author_name?: string;
             thumbnail_url?: string;
@@ -280,9 +285,13 @@ async function startServer() {
         }
       } else if (parsed.platform === 'tiktok') {
         const oembedUrl = `https://www.tiktok.com/oembed?url=${encodeURIComponent(parsed.canonicalUrl)}`;
-        const response = await fetch(oembedUrl, { signal: AbortSignal.timeout(4000) });
-        if (response.ok) {
-          const data = (await response.json()) as {
+        const response = await fetchBoundedMetadataText(
+          oembedUrl,
+          { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(4000) },
+          64 * 1024,
+        );
+        if (response) {
+          const data = JSON.parse(response.text) as {
             title?: string;
             author_name?: string;
             thumbnail_url?: string;
@@ -300,15 +309,19 @@ async function startServer() {
       }
 
       if (!description || !thumbnailUrl) {
-        const pageRes = await fetch(parsed.canonicalUrl, {
-          headers: {
-            'User-Agent': 'Mozilla/5.0 (compatible; KidTokBot/1.0)',
-            Accept: 'text/html',
+        const pageRes = await fetchBoundedMetadataText(
+          parsed.canonicalUrl,
+          {
+            headers: {
+              'User-Agent': 'Mozilla/5.0 (compatible; KidTokBot/1.0)',
+              Accept: 'text/html',
+            },
+            signal: AbortSignal.timeout(3000),
           },
-          signal: AbortSignal.timeout(3000),
-        });
-        if (pageRes.ok) {
-          const html = (await pageRes.text()).slice(0, 120_000);
+          120_000,
+        );
+        if (pageRes) {
+          const html = pageRes.text;
           const ogTitle = extractMetaContent(html, 'og:title');
           const ogDesc =
             extractMetaContent(html, 'og:description') ||
