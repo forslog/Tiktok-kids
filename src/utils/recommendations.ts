@@ -7,6 +7,9 @@ import {
   VideoItem,
 } from '../types';
 
+import { computeScreenTimeStatus } from './screenTimeLimits';
+import { evaluateSchoolCourseMatch } from './schoolCurriculum';
+
 const AGE_RANK: Record<AgeBracket | '18+', number> = {
   '6-9': 1,
   '10-13': 2,
@@ -18,6 +21,7 @@ export interface RankedVideo {
   video: VideoItem;
   score: number;
   reason: string;
+  schoolBadge?: string | null;
 }
 
 export function isAgeAllowed(
@@ -45,6 +49,9 @@ export function rankVideosForProfile(
 ): RankedVideo[] {
   const categoryAffinity = new Map<VideoCategory, number>();
   const watchedIds = new Set<string>();
+  const screenTime =
+    profile.role === 'child' ? computeScreenTimeStatus(profile, activityLogs) : null;
+  const exhaustedSet = new Set<VideoCategory>(screenTime?.exhaustedCategories || []);
 
   for (const log of activityLogs) {
     if (log.profileId !== profile.id) continue;
@@ -66,6 +73,9 @@ export function rankVideosForProfile(
       if (!isAgeAllowed(video.ageBracket, profile.ageBracket)) {
         return false;
       }
+      if (exhaustedSet.has(video.category)) {
+        return false;
+      }
       if (strictWhitelistMode && !profile.approvedVideoIds.includes(video.id)) {
         return false;
       }
@@ -84,10 +94,20 @@ export function rankVideosForProfile(
   const ranked = eligible.map((video) => {
     let score = 0;
     let reason = `Adapté ${video.ageBracket} ans · ${video.category}`;
+    const schoolMatch = evaluateSchoolCourseMatch(video, profile);
+
+    if (schoolMatch.boost > 0) {
+      score += schoolMatch.boost;
+      if (schoolMatch.exact && schoolMatch.badgeLabel) {
+        reason = `${schoolMatch.badgeLabel} · ${video.category}`;
+      }
+    }
 
     if (profile.approvedVideoIds.includes(video.id)) {
       score += 40;
-      reason = `Sélection parentale · ${video.category}`;
+      if (!schoolMatch.exact) {
+        reason = `Sélection parentale · ${video.category}`;
+      }
     }
 
     if (profile.allowedCategories.includes(video.category)) {
@@ -96,7 +116,7 @@ export function rankVideosForProfile(
 
     const affinity = categoryAffinity.get(video.category) || 0;
     score += Math.min(affinity, 45);
-    if (affinity >= 12 && !profile.approvedVideoIds.includes(video.id)) {
+    if (affinity >= 12 && !profile.approvedVideoIds.includes(video.id) && !schoolMatch.exact) {
       reason = `Basé sur vos goûts en ${video.category}`;
     }
 
@@ -116,6 +136,7 @@ export function rankVideosForProfile(
       video,
       score: Math.round(score * 10) / 10,
       reason,
+      schoolBadge: schoolMatch.badgeLabel,
     };
   });
 

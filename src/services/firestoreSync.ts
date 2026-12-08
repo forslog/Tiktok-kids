@@ -20,8 +20,55 @@ import {
   CommentItem,
   ConnectedDevice,
   FamilyProfile,
+  LocalizedVideoText,
+  SchoolLevel,
+  SupportedLanguage,
+  VideoCategory,
   VideoItem,
 } from '../types';
+import { SCREEN_TIME_CATEGORIES } from '../utils/screenTimeLimits';
+import { isValidSchoolLevel } from '../utils/schoolCurriculum';
+
+function sanitizeSchoolLevels(raw: unknown): SchoolLevel[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const filtered = raw.filter((v): v is SchoolLevel => isValidSchoolLevel(v)).slice(0, 12);
+  return filtered.length > 0 ? filtered : undefined;
+}
+
+function sanitizeThemeLimits(
+  raw: unknown,
+): Partial<Record<VideoCategory, number>> | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const src = raw as Record<string, unknown>;
+  const out: Partial<Record<VideoCategory, number>> = {};
+  for (const cat of SCREEN_TIME_CATEGORIES) {
+    const v = src[cat];
+    if (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 480) {
+      out[cat] = Math.round(v);
+    }
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+function sanitizeTranslations(
+  raw: unknown,
+): Partial<Record<SupportedLanguage, LocalizedVideoText>> | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const src = raw as Record<string, unknown>;
+  const out: Partial<Record<SupportedLanguage, LocalizedVideoText>> = {};
+  for (const lang of ['fr', 'en', 'es', 'ar'] as const) {
+    const entry = src[lang];
+    if (entry && typeof entry === 'object') {
+      const obj = entry as Record<string, unknown>;
+      const t = typeof obj.title === 'string' ? obj.title.trim().slice(0, 140) : '';
+      const d = typeof obj.description === 'string' ? obj.description.trim().slice(0, 280) : '';
+      if (t || d) {
+        out[lang] = { title: t, description: d };
+      }
+    }
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
 
 function toMillis(value: unknown): number {
   if (value instanceof Timestamp) return value.toMillis();
@@ -55,8 +102,9 @@ export async function ensureFamilySeeded(
   const batch = writeBatch(db);
   batch.set(familyRef, {
     ownerId: familyId,
-    familyName: clampStr(familyName, 80) || 'Famille LumiClip',
-    parentalPinHash: '1234',
+    familyName: clampStr(familyName, 80) || 'Famille KidTok',
+    parentalPinHash: '',
+    pinStatus: 'unset',
     strictWhitelistMode: false,
     activeProfileId: initialProfiles[0]?.id || 'child-leo',
     createdAt: serverTimestamp(),
@@ -65,13 +113,27 @@ export async function ensureFamilySeeded(
 
   for (const profile of initialProfiles.slice(0, 6)) {
     const ref = doc(db, 'families', familyId, 'profiles', profile.id);
+    const themeLimits = sanitizeThemeLimits(profile.themeLimitsMinutes);
     batch.set(ref, {
       ownerId: familyId,
       name: clampStr(profile.name, 50),
       role: profile.role,
       ageBracket: profile.ageBracket,
+      ...(typeof profile.childAge === 'number'
+        ? { childAge: Math.max(3, Math.min(18, Math.round(profile.childAge))) }
+        : {}),
+      ...(isValidSchoolLevel(profile.schoolLevel)
+        ? { schoolLevel: profile.schoolLevel }
+        : {}),
       allowedCategories: profile.allowedCategories.slice(0, 10),
       dailyLimitMinutes: profile.dailyLimitMinutes,
+      ...(themeLimits ? { themeLimitsMinutes: themeLimits } : {}),
+      ...(typeof profile.manualAppLocked === 'boolean'
+        ? { manualAppLocked: profile.manualAppLocked }
+        : {}),
+      ...(typeof profile.limitResetAtMs === 'number'
+        ? { limitResetAtMs: profile.limitResetAtMs }
+        : {}),
       bedtimeHour: clampStr(profile.bedtimeHour, 10),
       avatarColor: clampStr(profile.avatarColor, 20),
       approvedVideoIds: profile.approvedVideoIds.slice(0, 100),
@@ -82,9 +144,13 @@ export async function ensureFamilySeeded(
 
   for (const video of initialVideos.slice(0, 10)) {
     const ref = doc(db, 'families', familyId, 'videos', video.id);
+    const translations = sanitizeTranslations(video.translations);
+    const schoolLevels = sanitizeSchoolLevels(video.schoolLevels);
     batch.set(ref, {
       ownerId: familyId,
       title: clampStr(video.title, 140),
+      ...(video.description ? { description: clampStr(video.description, 280) } : {}),
+      ...(translations ? { translations } : {}),
       creatorName: clampStr(video.creatorName, 60),
       platform: video.platform,
       sourceUrl: clampStr(video.sourceUrl, 500),
@@ -92,6 +158,7 @@ export async function ensureFamilySeeded(
       thumbnailUrl: clampStr(video.thumbnailUrl, 500),
       category: clampStr(video.category, 40),
       ageBracket: video.ageBracket,
+      ...(schoolLevels ? { schoolLevels } : {}),
       durationSec: video.durationSec,
       filterId: clampStr(video.filterId, 30),
       musicTrackId: clampStr(video.musicTrackId, 40),
@@ -163,6 +230,7 @@ export interface FamilySnapshotCallbacks {
     strictWhitelistMode: boolean;
     activeProfileId: string;
     parentalPinHash: string;
+    pinStatus: 'unset' | 'active' | 'deleted';
   }) => void;
   onProfiles: (profiles: FamilyProfile[]) => void;
   onVideos: (videos: VideoItem[]) => void;
@@ -180,10 +248,19 @@ export function subscribeFamilySpace(
     (snap) => {
       if (snap.exists()) {
         const d = snap.data();
+        const pinHash = String(d.parentalPinHash || '');
+        const rawStatus = d.pinStatus;
+        const pinStatus: 'unset' | 'active' | 'deleted' =
+          rawStatus === 'unset' || rawStatus === 'active' || rawStatus === 'deleted'
+            ? rawStatus
+            : pinHash.length > 0
+            ? 'active'
+            : 'unset';
         callbacks.onFamilyMeta({
           strictWhitelistMode: Boolean(d.strictWhitelistMode),
           activeProfileId: String(d.activeProfileId || ''),
-          parentalPinHash: String(d.parentalPinHash || '1234'),
+          parentalPinHash: pinHash,
+          pinStatus,
         });
       }
     },
@@ -205,8 +282,14 @@ export function subscribeFamilySpace(
           name: String(d.name || 'Profil'),
           role: d.role === 'parent' ? 'parent' : 'child',
           ageBracket: d.ageBracket || '10-13',
+          childAge: typeof d.childAge === 'number' ? d.childAge : undefined,
+          schoolLevel: isValidSchoolLevel(d.schoolLevel) ? d.schoolLevel : undefined,
           allowedCategories: Array.isArray(d.allowedCategories) ? d.allowedCategories : [],
           dailyLimitMinutes: Number(d.dailyLimitMinutes || 30),
+          themeLimitsMinutes: sanitizeThemeLimits(d.themeLimitsMinutes),
+          manualAppLocked: Boolean(d.manualAppLocked),
+          limitResetAtMs:
+            typeof d.limitResetAtMs === 'number' ? d.limitResetAtMs : undefined,
           bedtimeHour: String(d.bedtimeHour || '20:30'),
           avatarColor: String(d.avatarColor || '#2563EB'),
           approvedVideoIds: Array.isArray(d.approvedVideoIds) ? d.approvedVideoIds : [],
@@ -231,6 +314,8 @@ export function subscribeFamilySpace(
         return {
           id: docSnap.id,
           title: String(d.title || ''),
+          description: d.description ? String(d.description) : undefined,
+          translations: sanitizeTranslations(d.translations),
           creatorName: String(d.creatorName || ''),
           platform: d.platform || 'lumiclip',
           sourceUrl: String(d.sourceUrl || ''),
@@ -238,6 +323,7 @@ export function subscribeFamilySpace(
           thumbnailUrl: String(d.thumbnailUrl || ''),
           category: d.category || 'Sciences',
           ageBracket: d.ageBracket || '6-9',
+          schoolLevels: sanitizeSchoolLevels(d.schoolLevels),
           durationSec: Number(d.durationSec || 30),
           filterId: d.filterId || 'normal',
           musicTrackId: d.musicTrackId || 'none',
@@ -361,6 +447,7 @@ export async function saveFamilyMeta(
     strictWhitelistMode?: boolean;
     activeProfileId?: string;
     parentalPinHash?: string;
+    pinStatus?: 'unset' | 'active' | 'deleted';
   },
 ) {
   const path = `families/${familyId}`;
@@ -376,12 +463,22 @@ export async function saveFamilyMeta(
 
 export async function saveProfileDoc(familyId: string, profile: FamilyProfile) {
   const path = `families/${familyId}/profiles/${profile.id}`;
+  const themeLimits = sanitizeThemeLimits(profile.themeLimitsMinutes);
   try {
     await updateDoc(doc(db, path), {
       name: clampStr(profile.name, 50),
       ageBracket: profile.ageBracket,
+      ...(typeof profile.childAge === 'number'
+        ? { childAge: Math.max(3, Math.min(18, Math.round(profile.childAge))) }
+        : {}),
+      ...(isValidSchoolLevel(profile.schoolLevel)
+        ? { schoolLevel: profile.schoolLevel }
+        : {}),
       allowedCategories: profile.allowedCategories.slice(0, 10),
       dailyLimitMinutes: profile.dailyLimitMinutes,
+      themeLimitsMinutes: themeLimits || {},
+      manualAppLocked: Boolean(profile.manualAppLocked),
+      limitResetAtMs: typeof profile.limitResetAtMs === 'number' ? profile.limitResetAtMs : 0,
       bedtimeHour: clampStr(profile.bedtimeHour, 10),
       avatarColor: clampStr(profile.avatarColor, 20),
       approvedVideoIds: profile.approvedVideoIds.slice(0, 100),
@@ -394,10 +491,14 @@ export async function saveProfileDoc(familyId: string, profile: FamilyProfile) {
 
 export async function createVideoDoc(familyId: string, video: VideoItem) {
   const path = `families/${familyId}/videos/${video.id}`;
+  const translations = sanitizeTranslations(video.translations);
+  const schoolLevels = sanitizeSchoolLevels(video.schoolLevels);
   try {
     await setDoc(doc(db, path), {
       ownerId: familyId,
       title: clampStr(video.title, 140),
+      ...(video.description ? { description: clampStr(video.description, 280) } : {}),
+      ...(translations ? { translations } : {}),
       creatorName: clampStr(video.creatorName, 60),
       platform: video.platform,
       sourceUrl: clampStr(video.sourceUrl, 500),
@@ -405,6 +506,7 @@ export async function createVideoDoc(familyId: string, video: VideoItem) {
       thumbnailUrl: clampStr(video.thumbnailUrl, 500),
       category: clampStr(video.category, 40),
       ageBracket: video.ageBracket,
+      ...(schoolLevels ? { schoolLevels } : {}),
       durationSec: video.durationSec,
       filterId: clampStr(video.filterId, 30),
       musicTrackId: clampStr(video.musicTrackId, 40),

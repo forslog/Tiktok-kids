@@ -199,7 +199,7 @@ export const VideoEditorView: React.FC<VideoEditorViewProps> = ({
     const msg =
       check.status === 'pending'
         ? 'Création enregistrée et envoyée en validation parentale.'
-        : 'Vidéo publiée immédiatement dans le flux LumiClip.';
+        : 'Vidéo publiée immédiatement dans le flux KidTok.';
 
     setFeedback({
       type: check.status === 'pending' ? 'warning' : 'success',
@@ -578,7 +578,7 @@ export const VideoEditorView: React.FC<VideoEditorViewProps> = ({
               }`}
             >
               <Film className="w-4 h-4" />
-              <span>Publier dans LumiClip</span>
+              <span>Publier dans KidTok</span>
             </button>
           </div>
         </form>

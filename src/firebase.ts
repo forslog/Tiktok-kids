@@ -1,5 +1,11 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
+import {
+  getAuth,
+  GoogleAuthProvider,
+  reauthenticateWithPopup,
+  signInWithPopup,
+  signOut,
+} from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
@@ -73,6 +79,13 @@ testConnection();
 
 export async function signInWithGoogleFamily() {
   return signInWithPopup(auth, googleProvider);
+}
+
+export async function reauthenticateParentGoogle() {
+  if (!auth.currentUser) {
+    throw new Error('Aucun compte Google parent connecté.');
+  }
+  return reauthenticateWithPopup(auth.currentUser, googleProvider);
 }
 
 export async function signOutFamily() {

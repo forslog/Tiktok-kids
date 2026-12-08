@@ -127,7 +127,7 @@ export function parseVideoPlatformUrl(rawUrl: string): ParsedPlatformVideo | nul
 export function getPlatformDisplayName(platform: PlatformId): string {
   switch (platform) {
     case 'lumiclip':
-      return 'LumiClip Studio';
+      return 'KidTok Studio';
     case 'youtube':
       return 'YouTube';
     case 'tiktok':

@@ -1,0 +1,143 @@
+name: Build Rust Core & Signed Versioned Tauri Android APK
+
+on:
+  push:
+    tags:
+      - 'rust-v*.*.*'
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: 'Version sémantique (ex: 1.0.0). Laisser vide pour auto-détection.'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  rust-tests:
+    name: Rust Core Tests & Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+      - name: Run lumiclip-core unit tests
+        run: cargo test --manifest-path rust-backend/Cargo.toml
+
+  build-tauri-signed-apk:
+    name: Tauri 2 Rust Signed Android APK
+    needs: rust-tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Android SDK & NDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android NDK & Rust Android targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+
+      - name: Install Android NDK via sdkmanager
+        run: |
+          sdkmanager --install "ndk;26.3.11579264"
+          NDK_DIR=$(find "$ANDROID_SDK_ROOT/ndk" -maxdepth 1 -mindepth 1 | sort -V | tail -n 1)
+          echo "NDK_HOME=${NDK_DIR}" >> "$GITHUB_ENV"
+
+      - name: Resolve version
+        id: version
+        shell: bash
+        run: |
+          PKG_VERSION=$(node -p "require('./package.json').version")
+          if [ -n "${{ inputs.version_name }}" ]; then
+            VERSION_NAME="${{ inputs.version_name }}"
+          elif [[ "${GITHUB_REF}" == refs/tags/rust-v* ]]; then
+            VERSION_NAME="${GITHUB_REF#refs/tags/rust-v}"
+          else
+            VERSION_NAME="${PKG_VERSION}"
+          fi
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+
+      - name: Build web frontend & inject Tauri version
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+        run: |
+          npm ci
+          npm run build
+          node -e '
+            const fs = require("fs");
+            const conf = JSON.parse(fs.readFileSync("src-tauri/tauri.conf.json", "utf8"));
+            conf.version = process.env.VERSION_NAME.split("+")[0];
+            fs.writeFileSync("src-tauri/tauri.conf.json", JSON.stringify(conf, null, 2));
+          '
+
+      - name: Build Tauri 2 Android APK
+        run: |
+          npm install --no-save @tauri-apps/cli@2
+          if [ ! -d "src-tauri/gen/android" ]; then
+            npx tauri android init
+          fi
+          npx tauri android build --apk --target aarch64
+
+      - name: Align, Sign & Verify Tauri APK
+        id: sign
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
+            echo "::error::Secrets manquants: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD."
+            exit 1
+          fi
+
+          RAW_APK=$(find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | head -n 1)
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > release.keystore
+          BUILD_TOOLS_DIR=$(find "$ANDROID_SDK_ROOT/build-tools" -maxdepth 1 -mindepth 1 | sort -V | tail -n 1)
+
+          "$BUILD_TOOLS_DIR/zipalign" -v -p 4 "$RAW_APK" "lumiclip-tauri-aligned.apk"
+          OUT_APK="lumiclip-rust-v${VERSION_NAME}-${GITHUB_RUN_NUMBER}-signed.apk"
+
+          "$BUILD_TOOLS_DIR/apksigner" sign \
+            --ks release.keystore \
+            --ks-pass "env:ANDROID_KEYSTORE_PASSWORD" \
+            --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --key-pass "env:ANDROID_KEY_PASSWORD" \
+            --out "$OUT_APK" \
+            "lumiclip-tauri-aligned.apk"
+
+          "$BUILD_TOOLS_DIR/apksigner" verify --verbose "$OUT_APK"
+          sha256sum "$OUT_APK" > "${OUT_APK}.sha256"
+
+          echo "apk_path=${OUT_APK}" >> "$GITHUB_OUTPUT"
+          echo "sha_path=${OUT_APK}.sha256" >> "$GITHUB_OUTPUT"
+
+      - name: Cleanup temporary keystore
+        if: always()
+        run: rm -f release.keystore lumiclip-tauri-aligned.apk
+
+      - name: Upload Rust/Tauri Signed APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: lumiclip-rust-v${{ steps.version.outputs.version_name }}-apk
+          path: |
+            ${{ steps.sign.outputs.apk_path }}
+            ${{ steps.sign.outputs.sha_path }}
+          retention-days: 30

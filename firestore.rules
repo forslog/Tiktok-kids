@@ -38,11 +38,12 @@ service cloud.firestore {
 
     function isValidFamilySpace(data) {
       return data.keys().hasAll(['ownerId', 'familyName', 'parentalPinHash', 'strictWhitelistMode', 'activeProfileId', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['ownerId', 'familyName', 'parentalPinHash', 'strictWhitelistMode', 'activeProfileId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'familyName', 'parentalPinHash', 'pinStatus', 'strictWhitelistMode', 'activeProfileId', 'createdAt', 'updatedAt'])
         && isValidId(data.ownerId)
         && data.ownerId == request.auth.uid
         && data.familyName is string && data.familyName.size() >= 1 && data.familyName.size() <= 80
-        && data.parentalPinHash is string && data.parentalPinHash.size() >= 4 && data.parentalPinHash.size() <= 128
+        && data.parentalPinHash is string && data.parentalPinHash.size() <= 128
+        && (!('pinStatus' in data) || data.pinStatus in ['unset', 'active', 'deleted'])
         && data.strictWhitelistMode is bool
         && isValidId(data.activeProfileId) && data.activeProfileId.size() <= 64
         && data.createdAt is timestamp
@@ -51,15 +52,20 @@ service cloud.firestore {
 
     function isValidProfile(data) {
       return data.keys().hasAll(['ownerId', 'name', 'role', 'ageBracket', 'allowedCategories', 'dailyLimitMinutes', 'bedtimeHour', 'avatarColor', 'approvedVideoIds', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['ownerId', 'name', 'role', 'ageBracket', 'allowedCategories', 'dailyLimitMinutes', 'bedtimeHour', 'avatarColor', 'approvedVideoIds', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'role', 'ageBracket', 'childAge', 'schoolLevel', 'allowedCategories', 'dailyLimitMinutes', 'themeLimitsMinutes', 'manualAppLocked', 'limitResetAtMs', 'bedtimeHour', 'avatarColor', 'approvedVideoIds', 'createdAt', 'updatedAt'])
         && isValidId(data.ownerId)
         && data.ownerId == request.auth.uid
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 50
         && data.role in ['parent', 'child']
         && data.ageBracket in ['6-9', '10-13', '14-17', '18+']
+        && (!('childAge' in data) || (data.childAge is number && data.childAge >= 3 && data.childAge <= 18))
+        && (!('schoolLevel' in data) || data.schoolLevel in ['CP', 'CE1', 'CE2', 'CM1', 'CM2', '6e', '5e', '4e', '3e', '2nde', '1ere', 'Terminale'])
         && data.allowedCategories is list && data.allowedCategories.size() <= 10
         && (data.allowedCategories.size() == 0 || data.allowedCategories[0] is string)
-        && data.dailyLimitMinutes is number && data.dailyLimitMinutes >= 5 && data.dailyLimitMinutes <= 480
+        && data.dailyLimitMinutes is number && data.dailyLimitMinutes >= 1 && data.dailyLimitMinutes <= 480
+        && (!('themeLimitsMinutes' in data) || (data.themeLimitsMinutes is map && data.themeLimitsMinutes.keys().hasOnly(['Sciences', 'Art & DIY', 'Sport', 'Musique', 'Cuisine', 'Code & Robotique'])))
+        && (!('manualAppLocked' in data) || data.manualAppLocked is bool)
+        && (!('limitResetAtMs' in data) || (data.limitResetAtMs is number && data.limitResetAtMs >= 0))
         && data.bedtimeHour is string && data.bedtimeHour.size() >= 4 && data.bedtimeHour.size() <= 10
         && data.avatarColor is string && data.avatarColor.size() >= 4 && data.avatarColor.size() <= 20
         && data.approvedVideoIds is list && data.approvedVideoIds.size() <= 100
@@ -70,10 +76,12 @@ service cloud.firestore {
 
     function isValidVideo(data) {
       return data.keys().hasAll(['ownerId', 'title', 'creatorName', 'platform', 'sourceUrl', 'embedUrl', 'thumbnailUrl', 'category', 'ageBracket', 'durationSec', 'filterId', 'musicTrackId', 'overlayText', 'moderationStatus', 'likesCount', 'viewsCount', 'isEducational', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['ownerId', 'title', 'creatorName', 'platform', 'sourceUrl', 'embedUrl', 'thumbnailUrl', 'category', 'ageBracket', 'durationSec', 'filterId', 'musicTrackId', 'overlayText', 'moderationStatus', 'likesCount', 'viewsCount', 'isEducational', 'contentNature', 'sceneTheme', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'description', 'translations', 'creatorName', 'platform', 'sourceUrl', 'embedUrl', 'thumbnailUrl', 'category', 'ageBracket', 'schoolLevels', 'durationSec', 'filterId', 'musicTrackId', 'overlayText', 'moderationStatus', 'likesCount', 'viewsCount', 'isEducational', 'contentNature', 'sceneTheme', 'createdAt', 'updatedAt'])
         && isValidId(data.ownerId)
         && data.ownerId == request.auth.uid
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && (!('description' in data) || (data.description is string && data.description.size() <= 300))
+        && (!('translations' in data) || (data.translations is map && data.translations.keys().hasOnly(['fr', 'en', 'es', 'ar'])))
         && data.creatorName is string && data.creatorName.size() >= 1 && data.creatorName.size() <= 60
         && data.platform in ['lumiclip', 'youtube', 'tiktok', 'instagram', 'facebook', 'snapchat']
         && data.sourceUrl is string && data.sourceUrl.size() <= 500
@@ -81,6 +89,7 @@ service cloud.firestore {
         && data.thumbnailUrl is string && data.thumbnailUrl.size() <= 500
         && data.category is string && data.category.size() >= 1 && data.category.size() <= 40
         && data.ageBracket in ['6-9', '10-13', '14-17']
+        && (!('schoolLevels' in data) || (data.schoolLevels is list && data.schoolLevels.size() <= 12 && (data.schoolLevels.size() == 0 || data.schoolLevels[0] is string)))
         && data.durationSec is number && data.durationSec >= 3 && data.durationSec <= 600
         && data.filterId is string && data.filterId.size() >= 1 && data.filterId.size() <= 30
         && data.musicTrackId is string && data.musicTrackId.size() >= 1 && data.musicTrackId.size() <= 40
@@ -152,7 +161,7 @@ service cloud.firestore {
           && incoming().ownerId == existing().ownerId
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly(['familyName', 'parentalPinHash', 'strictWhitelistMode', 'activeProfileId', 'updatedAt'])
+          && incoming().diff(existing()).affectedKeys().hasOnly(['familyName', 'parentalPinHash', 'pinStatus', 'strictWhitelistMode', 'activeProfileId', 'updatedAt'])
         )
       );
       allow delete: if isValidId(familyId) && isAdmin();
@@ -170,7 +179,7 @@ service cloud.firestore {
             && incoming().ownerId == existing().ownerId
             && incoming().createdAt == existing().createdAt
             && incoming().updatedAt == request.time
-            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'ageBracket', 'allowedCategories', 'dailyLimitMinutes', 'bedtimeHour', 'avatarColor', 'approvedVideoIds', 'updatedAt'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'ageBracket', 'childAge', 'schoolLevel', 'allowedCategories', 'dailyLimitMinutes', 'themeLimitsMinutes', 'manualAppLocked', 'limitResetAtMs', 'bedtimeHour', 'avatarColor', 'approvedVideoIds', 'updatedAt'])
           )
         );
         allow delete: if isValidId(familyId) && isValidId(profileId) && (isFamilyOwner(familyId) || isAdmin());

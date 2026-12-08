@@ -6,3 +6,8 @@ coverage/
 *.log
 .env*
 !.env.example
+*.keystore
+*.jks
+*.apk
+android/
+

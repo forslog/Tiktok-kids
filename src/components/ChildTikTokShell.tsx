@@ -9,6 +9,7 @@ import {
   Flag,
   Heart,
   Home,
+  Languages,
   Lock,
   MessageCircle,
   MessageSquareHeart,
@@ -40,13 +41,19 @@ import {
   ContentNature,
   FamilyProfile,
   FilterId,
+  SupportedLanguage,
   VideoCategory,
   VideoItem,
 } from '../types';
 import { musicEngine } from '../utils/audioEngine';
+import { getLocalizedVideoCopy, SUPPORTED_LANGUAGES } from '../utils/localization';
 import { moderateText } from '../utils/moderation';
 import { getPlatformDisplayName } from '../utils/platformParser';
 import { matchesContentNature, RankedVideo } from '../utils/recommendations';
+import {
+  computeScreenTimeStatus,
+  formatDurationCompact,
+} from '../utils/screenTimeLimits';
 import { VideoEditorView } from './VideoEditorView';
 
 export type ChildTab = 'home' | 'discover' | 'create' | 'inbox' | 'profile';
@@ -63,8 +70,10 @@ interface ChildTikTokShellProps {
   savedVideoIds: string[];
   followedCreators: string[];
   interestFilter: 'all' | Exclude<ContentNature, 'mixte'>;
+  displayLanguage: SupportedLanguage;
   pairingBannerMsg: string | null;
   onChangeInterestFilter: (filter: 'all' | Exclude<ContentNature, 'mixte'>) => void;
+  onChangeDisplayLanguage: (lang: SupportedLanguage) => void;
   onToggleLike: (video: VideoItem) => void;
   onToggleSave: (videoId: string) => void;
   onToggleFollow: (creatorName: string) => void;
@@ -91,7 +100,7 @@ function toHandle(name: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '.')
     .replace(/^\.+|\.+$/g, '');
-  return `@${cleaned || 'lumiclip'}`;
+  return `@${cleaned || 'kidtok'}`;
 }
 
 function getInitials(name: string): string {
@@ -115,8 +124,10 @@ export const ChildTikTokShell: React.FC<ChildTikTokShellProps> = ({
   savedVideoIds,
   followedCreators,
   interestFilter,
+  displayLanguage,
   pairingBannerMsg,
   onChangeInterestFilter,
+  onChangeDisplayLanguage,
   onToggleLike,
   onToggleSave,
   onToggleFollow,
@@ -151,21 +162,61 @@ export const ChildTikTokShell: React.FC<ChildTikTokShellProps> = ({
   const lastWheelAtRef = useRef<number>(0);
   const touchStartYRef = useRef<number | null>(null);
   const lastTapAtRef = useRef<number>(0);
+  const [liveExtraByCategory, setLiveExtraByCategory] = useState<
+    Partial<Record<VideoCategory, number>>
+  >({});
+
+  const screenTimeStatus = useMemo(
+    () =>
+      computeScreenTimeStatus(
+        activeProfile,
+        activityLogs,
+        Date.now(),
+        liveExtraByCategory,
+      ),
+    [activeProfile, activityLogs, liveExtraByCategory],
+  );
+
+  const flushPendingWatchLog = (video: VideoItem | null, completed = false) => {
+    if (!video) return;
+    const pendingSec = liveExtraByCategory[video.category] || 0;
+    if (pendingSec >= 1) {
+      onLogWatch(video, pendingSec, completed);
+      setLiveExtraByCategory((prev) => ({
+        ...prev,
+        [video.category]: Math.max(0, (prev[video.category] || 0) - pendingSec),
+      }));
+    }
+  };
 
   const filteredRanked = useMemo(() => {
+    const exhaustedSet = new Set<VideoCategory>(screenTimeStatus.exhaustedCategories);
     return rankedVideos.filter((item) => {
+      if (activeProfile.role === 'child' && exhaustedSet.has(item.video.category)) {
+        return false;
+      }
       if (!matchesContentNature(item.video, interestFilter)) return false;
       if (selectedCategory !== 'all' && item.video.category !== selectedCategory) {
         return false;
       }
       return true;
     });
-  }, [rankedVideos, selectedCategory, interestFilter]);
+  }, [
+    rankedVideos,
+    selectedCategory,
+    interestFilter,
+    activeProfile.role,
+    screenTimeStatus.exhaustedCategories,
+  ]);
 
   const safeIndex =
     filteredRanked.length > 0 ? Math.min(currentIndex, filteredRanked.length - 1) : 0;
   const activeEntry = filteredRanked[safeIndex] || null;
   const currentVideo = activeEntry?.video || null;
+  const localizedCurrent = useMemo(
+    () => (currentVideo ? getLocalizedVideoCopy(currentVideo, displayLanguage) : null),
+    [currentVideo, displayLanguage],
+  );
 
   const effectiveFilter = useMemo(() => {
     const targetId = previewFilterId || currentVideo?.filterId || 'normal';
@@ -188,7 +239,19 @@ export const ChildTikTokShell: React.FC<ChildTikTokShellProps> = ({
   }, [currentVideo?.id]);
 
   useEffect(() => {
+    setLiveExtraByCategory({});
+  }, [activeProfile.id, activeProfile.limitResetAtMs]);
+
+  useEffect(() => {
+    if (screenTimeStatus.isAppLocked) {
+      musicEngine.stop();
+      setIsPlaying(false);
+    }
+  }, [screenTimeStatus.isAppLocked]);
+
+  useEffect(() => {
     if (
+      screenTimeStatus.isAppLocked ||
       childTab !== 'home' ||
       !currentVideo ||
       !isPlaying ||
@@ -200,36 +263,71 @@ export const ChildTikTokShell: React.FC<ChildTikTokShellProps> = ({
     }
     musicEngine.start(activeTrack.id, 0.14);
     return () => musicEngine.stop();
-  }, [childTab, currentVideo?.id, isPlaying, musicMuted, activeTrack.id]);
+  }, [
+    screenTimeStatus.isAppLocked,
+    childTab,
+    currentVideo?.id,
+    isPlaying,
+    musicMuted,
+    activeTrack.id,
+  ]);
 
   useEffect(() => {
-    if (childTab !== 'home' || !currentVideo || !isPlaying) return;
+    if (screenTimeStatus.isAppLocked || childTab !== 'home' || !currentVideo || !isPlaying) {
+      return;
+    }
     const timer = window.setInterval(() => {
       setElapsedSec((prev) => prev + 1);
+      setLiveExtraByCategory((prev) => ({
+        ...prev,
+        [currentVideo.category]: (prev[currentVideo.category] || 0) + 1,
+      }));
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [childTab, currentVideo, isPlaying]);
+  }, [screenTimeStatus.isAppLocked, childTab, currentVideo, isPlaying]);
 
   useEffect(() => {
-    if (!currentVideo || elapsedSec === 0) return;
+    if (!currentVideo) return;
+    if (screenTimeStatus.isAppLocked) {
+      flushPendingWatchLog(currentVideo, false);
+      return;
+    }
+    const themeState = screenTimeStatus.themes.find(
+      (t) => t.category === currentVideo.category,
+    );
+    if (themeState?.exhausted) {
+      flushPendingWatchLog(currentVideo, false);
+      return;
+    }
+    if (elapsedSec === 0) return;
     if (elapsedSec >= currentVideo.durationSec) {
       if (lastLoggedVideoRef.current !== currentVideo.id) {
         lastLoggedVideoRef.current = currentVideo.id;
-        onLogWatch(currentVideo, currentVideo.durationSec, true);
+        flushPendingWatchLog(currentVideo, true);
       }
       onSyncDevicePosition(currentVideo, 0);
       setElapsedSec(0);
       return;
     }
+    if (elapsedSec % 15 === 0) {
+      flushPendingWatchLog(currentVideo, false);
+    }
     if (elapsedSec % 8 === 0) {
       onSyncDevicePosition(currentVideo, elapsedSec);
     }
-  }, [elapsedSec, currentVideo, onLogWatch, onSyncDevicePosition]);
+  }, [
+    elapsedSec,
+    currentVideo,
+    screenTimeStatus.isAppLocked,
+    screenTimeStatus.themes,
+    onLogWatch,
+    onSyncDevicePosition,
+  ]);
 
   const handleNavigate = (delta: number) => {
     if (filteredRanked.length === 0) return;
-    if (currentVideo && elapsedSec >= 3 && lastLoggedVideoRef.current !== currentVideo.id) {
-      onLogWatch(currentVideo, elapsedSec, false);
+    if (currentVideo && elapsedSec >= 2 && lastLoggedVideoRef.current !== currentVideo.id) {
+      flushPendingWatchLog(currentVideo, false);
     }
     lastLoggedVideoRef.current = null;
     setCurrentIndex((prev) => {
@@ -292,13 +390,15 @@ export const ChildTikTokShell: React.FC<ChildTikTokShellProps> = ({
         return false;
       }
       if (!q) return true;
+      const copy = getLocalizedVideoCopy(item.video, displayLanguage);
       return (
-        item.video.title.toLowerCase().includes(q) ||
+        copy.title.toLowerCase().includes(q) ||
+        copy.description.toLowerCase().includes(q) ||
         item.video.creatorName.toLowerCase().includes(q) ||
         item.video.category.toLowerCase().includes(q)
       );
     });
-  }, [rankedVideos, discoverQuery, interestFilter, selectedCategory]);
+  }, [rankedVideos, discoverQuery, interestFilter, selectedCategory, displayLanguage]);
 
   const handleJumpToVideo = (videoId: string, startSec = 0) => {
     setSelectedCategory('all');
@@ -369,14 +469,7 @@ export const ChildTikTokShell: React.FC<ChildTikTokShellProps> = ({
     onAddComment(currentVideo, phrase);
   };
 
-  const watchedMinutesToday = useMemo(() => {
-    const secs = activityLogs
-      .filter((l) => l.profileId === activeProfile.id && l.action === 'watch')
-      .reduce((acc, l) => acc + l.watchedSeconds, 0);
-    return Math.round(secs / 60);
-  }, [activityLogs, activeProfile.id]);
-
-  const remainingMinutes = Math.max(0, activeProfile.dailyLimitMinutes - watchedMinutesToday);
+  const remainingMinutes = screenTimeStatus.remainingTotalMinutes;
 
   const isLiked = currentVideo ? likedVideoIds.includes(currentVideo.id) : false;
   const isSaved = currentVideo ? savedVideoIds.includes(currentVideo.id) : false;
@@ -416,13 +509,14 @@ export const ChildTikTokShell: React.FC<ChildTikTokShellProps> = ({
             <button
               type="button"
               onClick={() => setChildTab('home')}
-              className="flex items-center gap-2 text-2xl font-display font-bold tracking-tight text-white cursor-pointer"
+              className="flex items-center gap-2.5 text-2xl font-display font-bold tracking-tight text-white cursor-pointer"
             >
-              <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-zinc-900 border border-white/15 relative">
-                <span className="text-[#25F4EE] translate-x-[-1px] font-bold text-base">♪</span>
-                <span className="text-[#FE2C55] translate-x-[1px] font-bold text-base absolute">♪</span>
-              </span>
-              <span>LumiClip</span>
+              <img
+                src="/kidtok-icon.jpg"
+                alt=""
+                className="w-8 h-8 rounded-lg object-cover shrink-0"
+              />
+              <span>KidTok</span>
             </button>
           </div>
 
@@ -520,11 +614,59 @@ export const ChildTikTokShell: React.FC<ChildTikTokShellProps> = ({
 
         {/* Bottom Parent/QR Switcher on Desktop Sidebar */}
         <div className="pt-4 border-t border-white/10 space-y-2">
+          {activeProfile.role === 'child' && (
+            <div className="p-3 rounded-xl bg-zinc-900/80 border border-white/10 space-y-1.5">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="text-zinc-400">
+                  {activeProfile.schoolLevel ? `Cours ${activeProfile.schoolLevel}` : 'Temps total'}
+                  {activeProfile.childAge ? ` · ${activeProfile.childAge} ans` : ''}
+                </span>
+                <span className="font-mono font-semibold text-[#25F4EE] tabular-nums">
+                  {screenTimeStatus.remainingTotalMinutes} min
+                </span>
+              </div>
+              <div className="h-1.5 w-full bg-zinc-800 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-[#25F4EE] transition-all"
+                  style={{
+                    width: `${Math.min(
+                      100,
+                      Math.round(
+                        (screenTimeStatus.totalWatchedSeconds /
+                          Math.max(1, screenTimeStatus.totalLimitMinutes * 60)) *
+                          100,
+                      ),
+                    )}%`,
+                  }}
+                />
+              </div>
+            </div>
+          )}
+
           {pairingBannerMsg && (
             <p className="text-[11px] text-emerald-400 px-1 leading-snug">
               {pairingBannerMsg}
             </p>
           )}
+          <div className="flex items-center justify-between gap-1 px-2 py-1 rounded-lg bg-zinc-900 border border-white/10" role="group" aria-label="Langue des vidéos">
+            <Languages className="w-3.5 h-3.5 text-zinc-400 shrink-0" aria-hidden="true" />
+            <div className="flex items-center gap-1">
+              {SUPPORTED_LANGUAGES.map((lang) => (
+                <button
+                  key={lang.code}
+                  type="button"
+                  onClick={() => onChangeDisplayLanguage(lang.code)}
+                  className={`px-2 py-0.5 rounded text-[11px] font-semibold transition-colors ${
+                    displayLanguage === lang.code
+                      ? 'bg-[#FE2C55] text-white'
+                      : 'text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  {lang.shortLabel}
+                </button>
+              ))}
+            </div>
+          </div>
           <div className="grid grid-cols-2 gap-1.5 p-1 bg-zinc-900 rounded-lg" role="group" aria-label="Choix de l'interface Enfant ou Parent">
             <button
               type="button"
@@ -554,6 +696,71 @@ export const ChildTikTokShell: React.FC<ChildTikTokShellProps> = ({
 
       {/* Main Child Content Area */}
       <main className="flex-1 min-w-0 pb-14 lg:pb-0">
+        {screenTimeStatus.isAppLocked ? (
+          <div className="min-h-[calc(100dvh-56px)] lg:min-h-screen flex items-center justify-center p-6 bg-zinc-950">
+            <div className="max-w-md w-full bg-zinc-900 border border-white/15 rounded-3xl p-6 sm:p-7 text-center space-y-5 shadow-2xl">
+              <div className="mx-auto w-14 h-14 rounded-2xl bg-[#FE2C55]/15 border border-[#FE2C55]/30 flex items-center justify-center text-[#FE2C55]">
+                <Lock className="w-7 h-7" aria-hidden="true" />
+              </div>
+
+              <div className="space-y-1.5">
+                <h1 className="text-xl font-display font-bold text-white">
+                  KidTok est verrouillé
+                </h1>
+                <p className="text-xs text-zinc-300 leading-relaxed">
+                  {screenTimeStatus.isManualLocked
+                    ? `L’espace de ${activeProfile.name} a été verrouillé par les parents.`
+                    : `La durée totale autorisée aujourd’hui (${screenTimeStatus.totalLimitMinutes} min) est atteinte pour ${activeProfile.name}.`}
+                </p>
+                {(activeProfile.schoolLevel || activeProfile.childAge) && (
+                  <p className="text-[11px] text-[#25F4EE] font-medium">
+                    Profil scolaire : {activeProfile.schoolLevel || 'CM1'}
+                    {activeProfile.childAge ? ` · ${activeProfile.childAge} ans` : ''}
+                  </p>
+                )}
+              </div>
+
+              <div className="bg-zinc-950 border border-white/10 rounded-2xl p-4 space-y-2 text-left">
+                <p className="text-xs font-semibold text-zinc-300">
+                  Temps utilisé par thème aujourd’hui
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  {screenTimeStatus.themes
+                    .filter((t) => t.allowed)
+                    .map((t) => (
+                      <div
+                        key={t.category}
+                        className="flex items-center justify-between text-[11px] bg-zinc-900 px-2.5 py-1.5 rounded-lg"
+                      >
+                        <span className="text-zinc-300 truncate">{t.category}</span>
+                        <span className="font-mono tabular-nums text-white shrink-0 ml-1">
+                          {t.watchedMinutes}/{t.limitMinutes}m
+                        </span>
+                      </div>
+                    ))}
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={onOpenParentMode}
+                  className="flex-1 py-2.5 px-4 rounded-xl bg-[#FE2C55] hover:bg-[#e5234a] text-white text-xs font-semibold transition-colors"
+                >
+                  Ouvrir l’App Parent (Déverrouiller)
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenProfileModal}
+                  className="py-2.5 px-4 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold transition-colors"
+                >
+                  Changer de profil
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : (
+        <>
         {childTab === 'home' && (
           <div className="h-[calc(100dvh-56px)] lg:h-screen flex items-center justify-center relative overflow-hidden bg-black lg:px-6 lg:py-4 gap-5">
             {currentVideo ? (
@@ -679,6 +886,18 @@ export const ChildTikTokShell: React.FC<ChildTikTokShellProps> = ({
                     </div>
 
                     <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const order: SupportedLanguage[] = ['fr', 'en', 'es', 'ar'];
+                          const next = order[(order.indexOf(displayLanguage) + 1) % order.length];
+                          onChangeDisplayLanguage(next);
+                        }}
+                        aria-label="Changer la langue d'affichage"
+                        className="min-h-[36px] px-2 rounded-full bg-black/50 backdrop-blur-sm text-[11px] font-semibold text-white whitespace-nowrap"
+                      >
+                        {displayLanguage.toUpperCase()}
+                      </button>
                       {currentVideo.embedUrl && (
                         <button
                           type="button"
@@ -900,26 +1119,39 @@ export const ChildTikTokShell: React.FC<ChildTikTokShellProps> = ({
                   )}
 
                   {/* Bottom-Left TikTok Creator, Caption & Audio Metadata */}
-                  {!showEmbedFrame && (
-                    <div className="pointer-events-none absolute bottom-4 left-3.5 right-16 z-20 space-y-1.5 text-white">
+                  {!showEmbedFrame && localizedCurrent && (
+                    <div
+                      dir={displayLanguage === 'ar' ? 'rtl' : 'ltr'}
+                      className="pointer-events-none absolute bottom-4 left-3.5 right-16 z-20 space-y-1.5 text-white"
+                    >
                       {reportConfirmId === currentVideo.id && (
                         <p className="pointer-events-auto text-[11px] bg-amber-950/90 border border-amber-500/40 text-amber-200 px-2.5 py-1 rounded-lg">
                           Signalement envoyé au parent.
                         </p>
                       )}
-                      <div className="flex items-center gap-1.5 text-sm font-semibold">
+                      <div className="flex flex-wrap items-center gap-1.5 text-sm font-semibold">
                         <span>{toHandle(currentVideo.creatorName)}</span>
                         <span aria-hidden="true" className="text-white/60">·</span>
                         <span className="text-xs font-normal text-white/80">
                           {CONTENT_NATURE_LABEL[currentVideo.contentNature]}
                         </span>
+                        {activeEntry?.schoolBadge && (
+                          <span className="px-1.5 py-0.5 rounded bg-[#25F4EE]/20 text-[#25F4EE] text-[10px] font-semibold">
+                            {activeEntry.schoolBadge}
+                          </span>
+                        )}
                       </div>
-                      <p className="text-[13px] leading-snug text-white/95 line-clamp-2">
-                        {currentVideo.title}{' '}
-                        <span className="font-semibold text-white">
+                      <p className="text-[13px] font-semibold leading-snug text-white line-clamp-2">
+                        {localizedCurrent.title}{' '}
+                        <span className="font-normal text-[#25F4EE]">
                           #{currentVideo.category.replace(/\s+/g, '')}
                         </span>
                       </p>
+                      {localizedCurrent.description && (
+                        <p className="text-[11px] leading-snug text-white/80 line-clamp-2">
+                          {localizedCurrent.description}
+                        </p>
+                      )}
                       <button
                         type="button"
                         onClick={() => setMusicMuted((m) => !m)}
@@ -1192,7 +1424,9 @@ export const ChildTikTokShell: React.FC<ChildTikTokShellProps> = ({
             )}
 
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              {discoverVideos.map(({ video }) => (
+              {discoverVideos.map(({ video }) => {
+                const copy = getLocalizedVideoCopy(video, displayLanguage);
+                return (
                 <button
                   key={video.id}
                   type="button"
@@ -1202,15 +1436,15 @@ export const ChildTikTokShell: React.FC<ChildTikTokShellProps> = ({
                   {video.thumbnailUrl && (
                     <img
                       src={video.thumbnailUrl}
-                      alt={video.title}
+                      alt={copy.title}
                       referrerPolicy="no-referrer"
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                     />
                   )}
                   <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-transparent" />
-                  <div className="absolute bottom-2.5 inset-x-2.5 space-y-1">
+                  <div className="absolute bottom-2.5 inset-x-2.5 space-y-1" dir={displayLanguage === 'ar' ? 'rtl' : 'ltr'}>
                     <p className="text-xs font-semibold text-white line-clamp-2">
-                      {video.title}
+                      {copy.title}
                     </p>
                     <div className="flex items-center justify-between text-[10px] text-zinc-300">
                       <span>{toHandle(video.creatorName)}</span>
@@ -1221,7 +1455,8 @@ export const ChildTikTokShell: React.FC<ChildTikTokShellProps> = ({
                     </div>
                   </div>
                 </button>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
@@ -1247,17 +1482,26 @@ export const ChildTikTokShell: React.FC<ChildTikTokShellProps> = ({
               </p>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               <div className="p-4 rounded-2xl bg-zinc-900 border border-white/10 space-y-1">
-                <p className="text-xs text-zinc-400">Temps restant aujourd’hui</p>
+                <p className="text-xs text-zinc-400">Avant verrouillage total</p>
                 <p className="text-2xl font-display font-bold tabular-nums text-[#25F4EE]">
                   {remainingMinutes} min
                 </p>
-                <p className="text-[11px] text-zinc-500">
-                  Sur {activeProfile.dailyLimitMinutes} min autorisées
+                <p className="text-[11px] text-zinc-500 tabular-nums">
+                  {formatDurationCompact(screenTimeStatus.totalWatchedSeconds)} / {screenTimeStatus.totalLimitMinutes} min
                 </p>
               </div>
               <div className="p-4 rounded-2xl bg-zinc-900 border border-white/10 space-y-1">
+                <p className="text-xs text-zinc-400">Programme scolaire</p>
+                <p className="text-2xl font-display font-bold text-white">
+                  {activeProfile.schoolLevel || 'CM1'}
+                </p>
+                <p className="text-[11px] text-zinc-500">
+                  {activeProfile.childAge ? `${activeProfile.childAge} ans · Cours adaptés` : 'Cours ciblés'}
+                </p>
+              </div>
+              <div className="p-4 rounded-2xl bg-zinc-900 border border-white/10 space-y-1 col-span-2 sm:col-span-1">
                 <p className="text-xs text-zinc-400">Pause du soir</p>
                 <p className="text-2xl font-display font-bold tabular-nums text-white">
                   {activeProfile.bedtimeHour}
@@ -1265,6 +1509,38 @@ export const ChildTikTokShell: React.FC<ChildTikTokShellProps> = ({
                 <p className="text-[11px] text-zinc-500">
                   Réglée par le contrôle parental
                 </p>
+              </div>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-zinc-900 border border-white/10 space-y-3">
+              <h2 className="text-sm font-semibold text-white">
+                Durées restantes par thème aujourd’hui
+              </h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {screenTimeStatus.themes
+                  .filter((t) => t.allowed)
+                  .map((t) => {
+                    const pct = Math.min(
+                      100,
+                      Math.round((t.watchedSeconds / Math.max(1, t.limitMinutes * 60)) * 100),
+                    );
+                    return (
+                      <div key={t.category} className="p-3 rounded-xl bg-zinc-950 border border-white/10 space-y-1.5">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-medium text-white">{t.category}</span>
+                          <span className={`font-mono tabular-nums ${t.exhausted ? 'text-[#FE2C55]' : 'text-[#25F4EE]'}`}>
+                            {t.exhausted ? 'Épuisé' : `${t.remainingMinutes} min restantes`}
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full bg-zinc-800 rounded-full overflow-hidden">
+                          <div
+                            className={`h-full transition-all ${t.exhausted ? 'bg-[#FE2C55]' : 'bg-[#25F4EE]'}`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
               </div>
             </div>
 
@@ -1398,7 +1674,9 @@ export const ChildTikTokShell: React.FC<ChildTikTokShellProps> = ({
               </p>
             ) : (
               <div className="grid grid-cols-3 gap-1.5 sm:gap-2.5">
-                {profileGridVideos.map((vid) => (
+                {profileGridVideos.map((vid) => {
+                  const copy = getLocalizedVideoCopy(vid, displayLanguage);
+                  return (
                   <button
                     key={vid.id}
                     type="button"
@@ -1408,21 +1686,24 @@ export const ChildTikTokShell: React.FC<ChildTikTokShellProps> = ({
                     {vid.thumbnailUrl && (
                       <img
                         src={vid.thumbnailUrl}
-                        alt={vid.title}
+                        alt={copy.title}
                         referrerPolicy="no-referrer"
                         className="w-full h-full object-cover"
                       />
                     )}
                     <div className="absolute inset-x-0 bottom-0 p-2 bg-gradient-to-t from-black/80 to-transparent">
                       <p className="text-[10px] font-medium text-white truncate">
-                        {vid.title}
+                        {copy.title}
                       </p>
                     </div>
                   </button>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
+        )}
+        </>
         )}
       </main>
 

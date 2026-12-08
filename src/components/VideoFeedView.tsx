@@ -5,6 +5,7 @@ import {
   ExternalLink,
   Flag,
   Heart,
+  Languages,
   MonitorSmartphone,
   Music,
   Pause,
@@ -27,10 +28,12 @@ import {
   ContentNature,
   FamilyProfile,
   FilterId,
+  SupportedLanguage,
   VideoCategory,
   VideoItem,
 } from '../types';
 import { musicEngine } from '../utils/audioEngine';
+import { getLocalizedVideoCopy, SUPPORTED_LANGUAGES } from '../utils/localization';
 import { moderateText } from '../utils/moderation';
 import { getPlatformDisplayName } from '../utils/platformParser';
 import { matchesContentNature, RankedVideo } from '../utils/recommendations';
@@ -43,7 +46,9 @@ interface VideoFeedViewProps {
   devices: ConnectedDevice[];
   likedVideoIds: string[];
   interestFilter: 'all' | Exclude<ContentNature, 'mixte'>;
+  displayLanguage: SupportedLanguage;
   onChangeInterestFilter: (filter: 'all' | Exclude<ContentNature, 'mixte'>) => void;
+  onChangeDisplayLanguage: (lang: SupportedLanguage) => void;
   onToggleLike: (video: VideoItem) => void;
   onAddComment: (video: VideoItem, text: string, blockedReason?: string) => void;
   onReportVideo: (video: VideoItem) => void;
@@ -65,7 +70,9 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
   devices,
   likedVideoIds,
   interestFilter,
+  displayLanguage,
   onChangeInterestFilter,
+  onChangeDisplayLanguage,
   onToggleLike,
   onAddComment,
   onReportVideo,
@@ -99,6 +106,10 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
     filteredRanked.length > 0 ? Math.min(currentIndex, filteredRanked.length - 1) : 0;
   const activeEntry = filteredRanked[safeIndex] || null;
   const currentVideo = activeEntry?.video || null;
+  const localizedCurrent = useMemo(
+    () => (currentVideo ? getLocalizedVideoCopy(currentVideo, displayLanguage) : null),
+    [currentVideo, displayLanguage],
+  );
 
   const effectiveFilter = useMemo(() => {
     const targetId = previewFilterId || currentVideo?.filterId || 'normal';
@@ -233,6 +244,30 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
             {' · '}
             {strictWhitelistMode ? 'Liste blanche parentale' : `Âge ${activeProfile.ageBracket}`}
           </p>
+
+          {/* Language Switcher */}
+          <div className="space-y-1.5">
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+              <Languages className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
+              <span>Langue des vidéos</span>
+            </span>
+            <div className="grid grid-cols-4 gap-1 p-1 bg-slate-100 rounded-lg" role="group" aria-label="Langue d'affichage">
+              {SUPPORTED_LANGUAGES.map((lang) => (
+                <button
+                  key={lang.code}
+                  type="button"
+                  onClick={() => onChangeDisplayLanguage(lang.code)}
+                  className={`py-1 px-2 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+                    displayLanguage === lang.code
+                      ? 'bg-white text-slate-900 shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {lang.shortLabel}
+                </button>
+              ))}
+            </div>
+          </div>
 
           {/* Classification Filter: Éducatif vs Divertissant */}
           <div className="space-y-1.5">
@@ -407,7 +442,7 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
                       onClick={() => setShowEmbedFrame((s) => !s)}
                       className="min-h-[40px] px-3 rounded-full bg-black/55 text-white text-xs font-medium backdrop-blur-sm hover:bg-black/75 transition-colors whitespace-nowrap"
                     >
-                      {showEmbedFrame ? 'Aperçu LumiClip' : 'Lecteur intégré'}
+                      {showEmbedFrame ? 'Aperçu KidTok' : 'Lecteur intégré'}
                     </button>
                   )}
                   <button
@@ -431,8 +466,11 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
               )}
 
               {/* Bottom Info & Progress */}
-              {!showEmbedFrame && (
-                <div className="absolute bottom-0 inset-x-0 p-4 space-y-2 text-white">
+              {!showEmbedFrame && localizedCurrent && (
+                <div
+                  dir={displayLanguage === 'ar' ? 'rtl' : 'ltr'}
+                  className="absolute bottom-0 inset-x-0 p-4 space-y-2 text-white"
+                >
                   <div className="text-xs text-slate-200 flex flex-wrap items-center gap-1.5">
                     <span>{activeEntry?.reason}</span>
                     <span aria-hidden="true">·</span>
@@ -441,8 +479,13 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
                     <span>{getPlatformDisplayName(currentVideo.platform)}</span>
                   </div>
                   <h2 className="text-lg font-display font-semibold leading-snug text-balance">
-                    {currentVideo.title}
+                    {localizedCurrent.title}
                   </h2>
+                  {localizedCurrent.description && (
+                    <p className="text-xs text-slate-200/90 leading-snug line-clamp-2">
+                      {localizedCurrent.description}
+                    </p>
+                  )}
                   <div className="flex items-center justify-between text-xs text-slate-200">
                     <span>{currentVideo.creatorName}</span>
                     <span className="font-mono tabular-nums">

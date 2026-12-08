@@ -134,3 +134,41 @@ test('filters by educational vs entertaining interest', () => {
   assert.equal(funOnly.length, 1);
   assert.equal(funOnly[0].video.id, 'v5');
 });
+
+test('excludes videos from themes whose daily duration limit is exhausted', () => {
+  const timedProfile: FamilyProfile = {
+    ...childProfile,
+    themeLimitsMinutes: { Sciences: 1, Sport: 15 },
+  };
+  const funVideo: VideoItem = {
+    ...sampleVideos[0],
+    id: 'v5',
+    title: 'Défi jonglage',
+    category: 'Sport',
+    contentNature: 'divertissant',
+    isEducational: false,
+  };
+  const ranked = rankVideosForProfile(
+    [...sampleVideos, funVideo],
+    timedProfile,
+    false,
+    [
+      {
+        id: 'w1',
+        profileId: timedProfile.id,
+        profileName: timedProfile.name,
+        videoId: 'v1',
+        videoTitle: 'Système Solaire',
+        category: 'Sciences',
+        deviceName: 'Tablette',
+        watchedSeconds: 65,
+        completed: true,
+        action: 'watch',
+        createdAtMs: Date.now() - 1000,
+      },
+    ],
+  );
+  assert.equal(ranked.length, 1);
+  assert.equal(ranked[0].video.id, 'v5');
+});
+

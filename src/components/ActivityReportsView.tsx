@@ -38,7 +38,7 @@ export const ActivityReportsView: React.FC<ActivityReportsViewProps> = ({
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = url;
-    anchor.download = `lumiclip-rapport-activite-${selectedProfileId}.csv`;
+    anchor.download = `kidtok-rapport-activite-${selectedProfileId}.csv`;
     document.body.appendChild(anchor);
     anchor.click();
     document.body.removeChild(anchor);

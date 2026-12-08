@@ -3,41 +3,67 @@ import QRCode from 'qrcode';
 import {
   Check,
   Copy,
+  KeyRound,
   Laptop,
   Lock,
+  Mail,
   MonitorSmartphone,
   QrCode,
   Shield,
   Smartphone,
   Tablet,
+  Trash2,
   UserCheck,
   X,
 } from 'lucide-react';
 import { ALL_CATEGORIES, CONTENT_NATURE_LABEL } from '../data/presets';
 import {
+  ActivityLogItem,
   AgeBracket,
   ConnectedDevice,
   FamilyProfile,
   ModerationStatus,
   PairingSession,
+  SchoolLevel,
+  SupportedLanguage,
   VideoCategory,
   VideoItem,
 } from '../types';
+import { getLocalizedVideoCopy } from '../utils/localization';
+import { isValidPinFormat, PinStatus } from '../utils/pinSecurity';
 import { getPlatformDisplayName } from '../utils/platformParser';
+import {
+  ageToAgeBracket,
+  getSchoolLevelMeta,
+  inferDefaultSchoolLevelFromAge,
+  SCHOOL_LEVEL_OPTIONS,
+} from '../utils/schoolCurriculum';
+import {
+  clampDurationMinutes,
+  computeScreenTimeStatus,
+  DEFAULT_THEME_LIMIT_MINUTES,
+  formatDurationCompact,
+} from '../utils/screenTimeLimits';
 
 interface ParentalControlViewProps {
   profiles: FamilyProfile[];
   activeProfile: FamilyProfile;
   videos: VideoItem[];
   devices: ConnectedDevice[];
+  activityLogs: ActivityLogItem[];
   strictWhitelistMode: boolean;
-  parentalPin: string;
+  pinStatus: PinStatus;
   isParentUnlocked: boolean;
   firebaseEmail: string | null;
+  displayLanguage: SupportedLanguage;
   activePairing: PairingSession | null;
   onGeneratePairingQr: (profile: FamilyProfile) => void;
-  onUnlockWithPin: (pin: string) => boolean;
-  onUpdatePin: (newPin: string) => void;
+  onUnlockWithPin: (pin: string) => Promise<boolean>;
+  onChangePinViaRecovery: (newPin: string) => Promise<void>;
+  onDeletePinViaRecovery: () => Promise<void>;
+  onRequestEmailOtp: () => Promise<{ ok: boolean; message: string }>;
+  onVerifyEmailOtp: (code: string) => Promise<{ ok: boolean; message: string }>;
+  onReauthGoogleEmail: () => Promise<{ ok: boolean; message: string }>;
   onSelectProfile: (profileId: string) => void;
   onUpdateProfile: (profile: FamilyProfile) => void;
   onToggleStrictWhitelist: (enabled: boolean) => void;
@@ -53,14 +79,20 @@ export const ParentalControlView: React.FC<ParentalControlViewProps> = ({
   activeProfile,
   videos,
   devices,
+  activityLogs,
   strictWhitelistMode,
-  parentalPin,
+  pinStatus,
   isParentUnlocked,
   firebaseEmail,
+  displayLanguage,
   activePairing,
   onGeneratePairingQr,
   onUnlockWithPin,
-  onUpdatePin,
+  onChangePinViaRecovery,
+  onDeletePinViaRecovery,
+  onRequestEmailOtp,
+  onVerifyEmailOtp,
+  onReauthGoogleEmail,
   onSelectProfile,
   onUpdateProfile,
   onToggleStrictWhitelist,
@@ -74,6 +106,9 @@ export const ParentalControlView: React.FC<ParentalControlViewProps> = ({
   const [pinError, setPinError] = useState<string | null>(null);
   const [newPinInput, setNewPinInput] = useState('');
   const [pinSavedMsg, setPinSavedMsg] = useState<string | null>(null);
+  const [recoveryVerified, setRecoveryVerified] = useState(false);
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpInput, setOtpInput] = useState('');
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [copiedLink, setCopiedLink] = useState(false);
 
@@ -106,16 +141,20 @@ export const ParentalControlView: React.FC<ParentalControlViewProps> = ({
     };
   }, [activePairing]);
 
-  const handlePinSubmit = (e: React.FormEvent) => {
+  const handlePinSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const ok = onUnlockWithPin(pinInput.trim());
+    const ok = await onUnlockWithPin(pinInput.trim());
     if (!ok) {
-      setPinError('Code PIN incorrect. Indice par défaut : 1234');
+      setPinError('Code PIN incorrect.');
       return;
     }
     setPinError(null);
     setPinInput('');
   };
+
+  const managedChildScreenTime = managedChild
+    ? computeScreenTimeStatus(managedChild, activityLogs)
+    : null;
 
   const handleCategoryToggle = (cat: VideoCategory) => {
     if (!managedChild) return;
@@ -123,21 +162,49 @@ export const ParentalControlView: React.FC<ParentalControlViewProps> = ({
     const updated = exists
       ? managedChild.allowedCategories.filter((c) => c !== cat)
       : [...managedChild.allowedCategories, cat];
+    const nextLimits = { ...(managedChild.themeLimitsMinutes || {}) };
+    if (!exists && typeof nextLimits[cat] !== 'number') {
+      nextLimits[cat] = DEFAULT_THEME_LIMIT_MINUTES;
+    }
     onUpdateProfile({
       ...managedChild,
       allowedCategories: updated,
+      themeLimitsMinutes: nextLimits,
     });
   };
 
-  const handleSaveNewPin = (e: React.FormEvent) => {
+  const handleThemeDurationChange = (cat: VideoCategory, minutes: number) => {
+    if (!managedChild) return;
+    const clamped = clampDurationMinutes(minutes, 1, 240);
+    const nextAllowed = managedChild.allowedCategories.includes(cat)
+      ? managedChild.allowedCategories
+      : [...managedChild.allowedCategories, cat];
+    onUpdateProfile({
+      ...managedChild,
+      allowedCategories: nextAllowed,
+      themeLimitsMinutes: {
+        ...(managedChild.themeLimitsMinutes || {}),
+        [cat]: clamped,
+      },
+    });
+  };
+
+  const handleSaveNewPin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!/^\d{4,6}$/.test(newPinInput.trim())) {
+    if (!recoveryVerified) {
+      setPinSavedMsg('Vérifiez d’abord votre e-mail pour modifier ou supprimer le PIN.');
+      return;
+    }
+    if (!isValidPinFormat(newPinInput)) {
       setPinSavedMsg('Le code PIN doit contenir 4 à 6 chiffres.');
       return;
     }
-    onUpdatePin(newPinInput.trim());
+    await onChangePinViaRecovery(newPinInput.trim());
     setNewPinInput('');
-    setPinSavedMsg('Code PIN parental mis à jour.');
+    setRecoveryVerified(false);
+    setOtpSent(false);
+    setOtpInput('');
+    setPinSavedMsg('Code PIN parental mis à jour après vérification e-mail.');
   };
 
   const handleCopyPairingLink = async () => {
@@ -164,12 +231,12 @@ export const ParentalControlView: React.FC<ParentalControlViewProps> = ({
                 Accès Contrôle Parental
               </h1>
               <p className="text-xs text-slate-600">
-                Saisissez le code PIN familial (par défaut : <span className="font-mono font-semibold">{parentalPin}</span>)
+                Saisissez votre code PIN familial pour ouvrir les réglages.
               </p>
             </div>
           </div>
 
-          <form onSubmit={handlePinSubmit} className="space-y-3">
+          <form onSubmit={(e) => void handlePinSubmit(e)} className="space-y-3">
             <label htmlFor="parental-pin-input" className="block text-xs font-semibold text-slate-700">
               Code PIN parental
             </label>
@@ -378,35 +445,126 @@ export const ParentalControlView: React.FC<ParentalControlViewProps> = ({
             })}
           </div>
 
-          <div className="flex flex-col sm:flex-row gap-2 pt-2 border-t border-slate-100">
-            <button
-              type="button"
-              onClick={onSyncCurrentDevice}
-              className="px-3 py-2 border border-slate-200 text-slate-800 text-xs font-medium rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap"
-            >
-              Synchroniser cet appareil
-            </button>
-            <form onSubmit={handleSaveNewPin} className="flex flex-1 gap-2">
-              <label htmlFor="update-pin-input" className="sr-only">
-                Nouveau code PIN parental
-              </label>
-              <input
-                id="update-pin-input"
-                type="password"
-                inputMode="numeric"
-                maxLength={6}
-                value={newPinInput}
-                onChange={(e) => setNewPinInput(e.target.value)}
-                placeholder={`Nouveau PIN (${parentalPin})`}
-                className="flex-1 px-3 py-2 text-xs font-mono border border-slate-200 rounded-lg"
-              />
+          <div className="pt-3 border-t border-slate-100 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <button
-                type="submit"
-                className="px-3 py-2 bg-slate-900 text-white text-xs font-medium rounded-lg hover:bg-slate-800 whitespace-nowrap"
+                type="button"
+                onClick={onSyncCurrentDevice}
+                className="px-3 py-2 border border-slate-200 text-slate-800 text-xs font-medium rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap"
               >
-                Enregistrer PIN
+                Synchroniser cet appareil
               </button>
-            </form>
+              <span className="text-xs text-slate-600">
+                Code PIN :{' '}
+                <strong className="text-slate-900">
+                  {pinStatus === 'active'
+                    ? 'Actif'
+                    : pinStatus === 'deleted'
+                    ? 'Supprimé (accès Google direct)'
+                    : 'Non défini'}
+                </strong>
+              </span>
+            </div>
+
+            {!recoveryVerified ? (
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+                <p className="text-xs text-slate-700">
+                  Pour changer ou supprimer votre code PIN, confirmez votre e-mail Google ({firebaseEmail || 'non connecté'}) :
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const res = await onRequestEmailOtp();
+                      setPinSavedMsg(res.message);
+                      if (res.ok) setOtpSent(true);
+                    }}
+                    className="px-3 py-1.5 bg-slate-900 text-white text-xs font-medium rounded-lg hover:bg-slate-800 flex items-center gap-1.5 whitespace-nowrap"
+                  >
+                    <Mail className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Code par e-mail</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const res = await onReauthGoogleEmail();
+                      setPinSavedMsg(res.message);
+                      if (res.ok) setRecoveryVerified(true);
+                    }}
+                    className="px-3 py-1.5 border border-slate-200 bg-white text-slate-800 text-xs font-medium rounded-lg hover:bg-slate-100 flex items-center gap-1.5 whitespace-nowrap"
+                  >
+                    <KeyRound className="w-3.5 h-3.5 text-blue-600" aria-hidden="true" />
+                    <span>Confirmer avec Google</span>
+                  </button>
+                </div>
+
+                {otpSent && (
+                  <div className="flex gap-2 pt-1">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      value={otpInput}
+                      onChange={(e) => setOtpInput(e.target.value)}
+                      placeholder="Code reçu (6 chiffres)"
+                      className="flex-1 px-3 py-1.5 text-xs font-mono border border-slate-200 rounded-lg bg-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const res = await onVerifyEmailOtp(otpInput.trim());
+                        setPinSavedMsg(res.message);
+                        if (res.ok) setRecoveryVerified(true);
+                      }}
+                      className="px-3 py-1.5 bg-blue-600 text-white text-xs font-medium rounded-lg hover:bg-blue-700"
+                    >
+                      Valider
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="p-3 rounded-xl bg-emerald-50/60 border border-emerald-200 space-y-2.5">
+                <p className="text-xs text-emerald-800 font-medium">
+                  E-mail vérifié : définissez un nouveau PIN ou supprimez-le.
+                </p>
+                <form onSubmit={(e) => void handleSaveNewPin(e)} className="flex flex-wrap gap-2">
+                  <label htmlFor="update-pin-input" className="sr-only">
+                    Nouveau code PIN parental
+                  </label>
+                  <input
+                    id="update-pin-input"
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={newPinInput}
+                    onChange={(e) => setNewPinInput(e.target.value)}
+                    placeholder="Nouveau PIN (4-6 chiffres)"
+                    className="flex-1 min-w-[140px] px-3 py-2 text-xs font-mono border border-slate-200 rounded-lg bg-white"
+                  />
+                  <button
+                    type="submit"
+                    className="px-3 py-2 bg-slate-900 text-white text-xs font-medium rounded-lg hover:bg-slate-800 whitespace-nowrap"
+                  >
+                    Enregistrer PIN
+                  </button>
+                  {pinStatus === 'active' && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await onDeletePinViaRecovery();
+                        setRecoveryVerified(false);
+                        setPinSavedMsg('Code PIN supprimé : connexion Parent directe via Google.');
+                      }}
+                      className="px-3 py-2 border border-rose-200 bg-white text-rose-700 text-xs font-medium rounded-lg hover:bg-rose-50 flex items-center gap-1 whitespace-nowrap"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Supprimer PIN</span>
+                    </button>
+                  )}
+                </form>
+              </div>
+            )}
           </div>
           {pinSavedMsg && <p className="text-xs text-slate-600">{pinSavedMsg}</p>}
         </section>
@@ -440,49 +598,88 @@ export const ParentalControlView: React.FC<ParentalControlViewProps> = ({
           </div>
         </div>
 
-        {managedChild && (
-          <div className="space-y-5">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        {managedChild && managedChildScreenTime && (
+          <div className="space-y-6">
+            {/* Child Age, School Level, Total Lock Duration & Bedtime */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div>
-                <label htmlFor="child-age-select" className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Tranche d’âge maximale
+                <label htmlFor="child-exact-age-input" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Âge de l’enfant (ans)
                 </label>
-                <select
-                  id="child-age-select"
-                  value={managedChild.ageBracket}
-                  onChange={(e) =>
+                <input
+                  id="child-exact-age-input"
+                  type="number"
+                  min={4}
+                  max={17}
+                  value={managedChild.childAge ?? (managedChild.ageBracket === '6-9' ? 8 : managedChild.ageBracket === '10-13' ? 11 : 15)}
+                  onChange={(e) => {
+                    const nextAge = Math.max(4, Math.min(17, Number(e.target.value) || 9));
+                    const nextBracket = ageToAgeBracket(nextAge);
                     onUpdateProfile({
                       ...managedChild,
-                      ageBracket: e.target.value as AgeBracket,
-                    })
-                  }
+                      childAge: nextAge,
+                      ageBracket: nextBracket,
+                      schoolLevel: managedChild.schoolLevel || inferDefaultSchoolLevelFromAge(nextAge),
+                    });
+                  }}
+                  className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-slate-200 rounded-lg bg-white"
+                />
+                <p className="text-[11px] text-slate-500 mt-1">
+                  Tranche sécurité : {managedChild.ageBracket} ans
+                </p>
+              </div>
+
+              <div>
+                <label htmlFor="child-school-select" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Année de scolarité (cours proposés)
+                </label>
+                <select
+                  id="child-school-select"
+                  value={managedChild.schoolLevel || inferDefaultSchoolLevelFromAge(managedChild.childAge || 9)}
+                  onChange={(e) => {
+                    const level = e.target.value as SchoolLevel;
+                    const meta = getSchoolLevelMeta(level);
+                    onUpdateProfile({
+                      ...managedChild,
+                      schoolLevel: level,
+                      ageBracket: meta?.ageBracket || managedChild.ageBracket,
+                    });
+                  }}
                   className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
                 >
-                  <option value="6-9">6 à 9 ans</option>
-                  <option value="10-13">10 à 13 ans</option>
-                  <option value="14-17">14 à 17 ans</option>
+                  {SCHOOL_LEVEL_OPTIONS.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.label} · {opt.cycle}
+                    </option>
+                  ))}
                 </select>
+                <p className="text-[11px] text-slate-500 mt-1">
+                  Priorise les cours adaptés au niveau {managedChild.schoolLevel || 'CM1'}
+                </p>
               </div>
 
               <div>
                 <label htmlFor="child-limit-input" className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Quota quotidien (min)
+                  Durée totale verrouillage app (min/j)
                 </label>
                 <input
                   id="child-limit-input"
                   type="number"
-                  min={10}
-                  max={240}
-                  step={5}
+                  min={1}
+                  max={480}
+                  step={1}
                   value={managedChild.dailyLimitMinutes}
                   onChange={(e) =>
                     onUpdateProfile({
                       ...managedChild,
-                      dailyLimitMinutes: Math.max(10, Math.min(240, Number(e.target.value) || 30)),
+                      dailyLimitMinutes: clampDurationMinutes(Number(e.target.value) || 30, 1, 480),
                     })
                   }
                   className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-slate-200 rounded-lg"
                 />
+                <p className="text-[11px] text-slate-500 mt-1 tabular-nums">
+                  Utilisé aujourd’hui : {formatDurationCompact(managedChildScreenTime.totalWatchedSeconds)} / {managedChildScreenTime.totalLimitMinutes} min
+                </p>
               </div>
 
               <div>
@@ -501,29 +698,149 @@ export const ParentalControlView: React.FC<ParentalControlViewProps> = ({
                   }
                   className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-slate-200 rounded-lg"
                 />
+                <p className="text-[11px] text-slate-500 mt-1">
+                  Verrouillage automatique après {managedChild.bedtimeHour}
+                </p>
               </div>
             </div>
 
-            <div className="space-y-2">
-              <span className="block text-xs font-semibold text-slate-700">
-                Catégories autorisées pour {managedChild.name}
-              </span>
-              <div className="flex flex-wrap gap-2">
-                {ALL_CATEGORIES.map((cat) => {
-                  const active = managedChild.allowedCategories.includes(cat);
+            {/* Instant Total App Lock Status & Reset Bar */}
+            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-1">
+                <p className="text-sm font-semibold text-slate-900">
+                  Verrouillage global de l’application ({managedChild.name})
+                </p>
+                <p className="text-xs text-slate-600 tabular-nums">
+                  {managedChildScreenTime.isAppLocked
+                    ? managedChildScreenTime.isManualLocked
+                      ? 'Application verrouillée manuellement par le parent.'
+                      : `Durée totale quotidienne atteinte (${managedChildScreenTime.totalLimitMinutes} min) — l’app enfant est verrouillée.`
+                    : `Temps restant avant verrouillage : ${managedChildScreenTime.remainingTotalMinutes} min sur ${managedChildScreenTime.totalLimitMinutes} min.`}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateProfile({
+                      ...managedChild,
+                      manualAppLocked: !managedChild.manualAppLocked,
+                    })
+                  }
+                  className={`px-3.5 py-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+                    managedChild.manualAppLocked
+                      ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                      : 'bg-rose-600 text-white hover:bg-rose-700'
+                  }`}
+                >
+                  {managedChild.manualAppLocked ? 'Déverrouiller l’app' : 'Verrouiller l’app maintenant'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateProfile({
+                      ...managedChild,
+                      manualAppLocked: false,
+                      limitResetAtMs: Date.now(),
+                    })
+                  }
+                  className="px-3.5 py-2 border border-slate-200 bg-white text-slate-800 text-xs font-medium rounded-lg hover:bg-slate-100 whitespace-nowrap"
+                >
+                  Réinitialiser temps du jour
+                </button>
+              </div>
+            </div>
+
+            {/* Per-Theme Durations & Allowed Themes */}
+            <div className="space-y-3">
+              <div>
+                <h3 className="text-xs font-semibold text-slate-700">
+                  Durée personnalisée par thème pour {managedChild.name} (min/jour)
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  Activez chaque thème et fixez sa durée maximale par jour. Lorsque la durée d’un thème est atteinte, l’enfant bascule vers les autres thèmes autorisés jusqu’à la durée totale de verrouillage.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {managedChildScreenTime.themes.map((theme) => {
+                  const pct =
+                    theme.limitMinutes > 0
+                      ? Math.min(100, Math.round((theme.watchedSeconds / (theme.limitMinutes * 60)) * 100))
+                      : 0;
                   return (
-                    <button
-                      key={cat}
-                      type="button"
-                      onClick={() => handleCategoryToggle(cat)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
-                        active
-                          ? 'bg-blue-600 text-white border-blue-600'
-                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                    <div
+                      key={theme.category}
+                      className={`p-3.5 rounded-xl border transition-colors space-y-2.5 ${
+                        theme.allowed
+                          ? 'bg-white border-slate-200'
+                          : 'bg-slate-50 border-slate-200/70 opacity-75'
                       }`}
                     >
-                      {cat}
-                    </button>
+                      <div className="flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleCategoryToggle(theme.category)}
+                          aria-pressed={theme.allowed}
+                          className={`px-2.5 py-1 rounded-md text-xs font-semibold border transition-colors ${
+                            theme.allowed
+                              ? 'bg-blue-600 text-white border-blue-600'
+                              : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          {theme.category}
+                        </button>
+                        <span
+                          className={`text-[11px] font-medium tabular-nums ${
+                            !theme.allowed
+                              ? 'text-slate-400'
+                              : theme.exhausted
+                              ? 'text-rose-600'
+                              : 'text-slate-600'
+                          }`}
+                        >
+                          {!theme.allowed
+                            ? 'Bloqué'
+                            : theme.exhausted
+                            ? 'Temps écoulé'
+                            : `${theme.watchedMinutes}/${theme.limitMinutes} min`}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <label
+                          htmlFor={`theme-limit-${theme.category}`}
+                          className="text-[11px] text-slate-600 whitespace-nowrap"
+                        >
+                          Durée max :
+                        </label>
+                        <input
+                          id={`theme-limit-${theme.category}`}
+                          type="number"
+                          min={1}
+                          max={240}
+                          disabled={!theme.allowed}
+                          value={theme.allowed ? theme.limitMinutes : DEFAULT_THEME_LIMIT_MINUTES}
+                          onChange={(e) =>
+                            handleThemeDurationChange(
+                              theme.category,
+                              Number(e.target.value) || DEFAULT_THEME_LIMIT_MINUTES,
+                            )
+                          }
+                          className="w-20 px-2 py-1 text-xs font-mono tabular-nums border border-slate-200 rounded-md bg-white disabled:bg-slate-100"
+                        />
+                        <span className="text-[11px] text-slate-500">min</span>
+                      </div>
+
+                      <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
+                        <div
+                          className={`h-full transition-all ${
+                            theme.exhausted ? 'bg-rose-500' : 'bg-blue-600'
+                          }`}
+                          style={{ width: `${theme.allowed ? pct : 0}%` }}
+                        />
+                      </div>
+                    </div>
                   );
                 })}
               </div>
@@ -567,13 +884,15 @@ export const ParentalControlView: React.FC<ParentalControlViewProps> = ({
           </div>
 
           <div className="divide-y divide-slate-100">
-            {pendingVideos.map((vid) => (
+            {pendingVideos.map((vid) => {
+              const copy = getLocalizedVideoCopy(vid, displayLanguage);
+              return (
               <div
                 key={vid.id}
                 className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
               >
                 <div className="space-y-0.5">
-                  <p className="text-sm font-semibold text-slate-900">{vid.title}</p>
+                  <p className="text-sm font-semibold text-slate-900">{copy.title}</p>
                   <p className="text-xs text-slate-600">
                     {vid.creatorName} · {vid.category} · {CONTENT_NATURE_LABEL[vid.contentNature]} · {vid.ageBracket} ans
                   </p>
@@ -597,7 +916,8 @@ export const ParentalControlView: React.FC<ParentalControlViewProps> = ({
                   </button>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         </section>
       )}
@@ -630,19 +950,20 @@ export const ParentalControlView: React.FC<ParentalControlViewProps> = ({
               <tbody className="divide-y divide-slate-100 text-sm">
                 {approvedVideos.map((vid) => {
                   const isChecked = managedChild.approvedVideoIds.includes(vid.id);
+                  const copy = getLocalizedVideoCopy(vid, displayLanguage);
                   return (
                     <tr key={vid.id} className="hover:bg-slate-50">
                       <td className="py-2.5 pr-4">
                         <input
                           type="checkbox"
                           checked={isChecked}
-                          aria-label={`Autoriser ${vid.title} pour ${managedChild.name}`}
+                          aria-label={`Autoriser ${copy.title} pour ${managedChild.name}`}
                           onChange={() => onToggleVideoForChild(managedChild.id, vid.id)}
                           className="w-4 h-4 accent-blue-600 rounded cursor-pointer"
                         />
                       </td>
                       <td className="py-2.5 pr-4 font-medium text-slate-900">
-                        {vid.title}
+                        {copy.title}
                       </td>
                       <td className="py-2.5 pr-4 text-xs text-slate-600">
                         {getPlatformDisplayName(vid.platform)}

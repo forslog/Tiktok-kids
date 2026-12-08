@@ -1,0 +1,23 @@
+[package]
+name = "lumiclip-core"
+version = "1.0.0"
+edition = "2021"
+description = "Backend Axum et moteur de modération / extraction multi-plateformes LumiClip en Rust"
+
+[lib]
+name = "lumiclip_core"
+path = "src/lib.rs"
+
+[[bin]]
+name = "lumiclip-server"
+path = "src/main.rs"
+
+[dependencies]
+axum = "0.7"
+regex = "1.11"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tokio = { version = "1.40", features = ["full"] }
+tower-http = { version = "0.6", features = ["fs", "cors"] }
+url = "2.5"

@@ -8,7 +8,6 @@ import {
   QrCode,
   Shield,
   User as UserIcon,
-  X,
 } from 'lucide-react';
 import { ActivityReportsView } from './components/ActivityReportsView';
 import { AdminImportView } from './components/AdminImportView';
@@ -16,6 +15,7 @@ import { ChildPairingModal } from './components/ChildPairingModal';
 import { ChildTikTokShell } from './components/ChildTikTokShell';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ParentalControlView } from './components/ParentalControlView';
+import { ParentWebPortalView } from './components/ParentWebPortalView';
 import { VideoEditorView } from './components/VideoEditorView';
 import { VideoFeedView } from './components/VideoFeedView';
 import {
@@ -25,7 +25,12 @@ import {
   INITIAL_PROFILES,
   INITIAL_VIDEOS,
 } from './data/presets';
-import { auth, signInWithGoogleFamily, signOutFamily } from './firebase';
+import {
+  auth,
+  reauthenticateParentGoogle,
+  signInWithGoogleFamily,
+  signOutFamily,
+} from './firebase';
 import {
   createActivityLogDoc,
   createCommentDoc,
@@ -48,9 +53,17 @@ import {
   InterfaceMode,
   ModerationStatus,
   PairingSession,
+  SupportedLanguage,
   VideoItem,
 } from './types';
+import { isSupportedLanguage } from './utils/localization';
 import { buildPairingSession, parsePairingInput } from './utils/pairing';
+import {
+  hashParentalPin,
+  PinStatus,
+  resolveEffectivePinStatus,
+  verifyParentalPin,
+} from './utils/pinSecurity';
 import { rankVideosForProfile } from './utils/recommendations';
 
 const LOCAL_STORAGE_KEY = 'lumiclip_family_state_v1';
@@ -67,8 +80,10 @@ interface LocalFamilyState {
   followedCreators: string[];
   strictWhitelistMode: boolean;
   parentalPin: string;
+  pinStatus: PinStatus;
   activePairing: PairingSession | null;
   interfaceMode: InterfaceMode;
+  displayLanguage: SupportedLanguage;
 }
 
 function loadInitialLocalState(): LocalFamilyState {
@@ -82,8 +97,23 @@ function loadInitialLocalState(): LocalFamilyState {
           contentNature:
             v.contentNature || (v.isEducational ? 'educatif' : 'divertissant'),
         }));
+        const storedPin = typeof parsed.parentalPin === 'string' ? parsed.parentalPin : '';
+        const pinStatus = resolveEffectivePinStatus(
+          storedPin,
+          parsed.pinStatus as PinStatus | undefined,
+        );
+        const normalizedProfiles: FamilyProfile[] = parsed.profiles.map((p) => {
+          const fallback = INITIAL_PROFILES.find((ip) => ip.id === p.id);
+          return {
+            ...fallback,
+            ...p,
+            themeLimitsMinutes: p.themeLimitsMinutes || fallback?.themeLimitsMinutes,
+            schoolLevel: p.schoolLevel || fallback?.schoolLevel,
+            childAge: typeof p.childAge === 'number' ? p.childAge : fallback?.childAge,
+          };
+        });
         return {
-          profiles: parsed.profiles,
+          profiles: normalizedProfiles,
           activeProfileId: parsed.activeProfileId || INITIAL_PROFILES[0].id,
           videos: normalizedVideos,
           comments: Array.isArray(parsed.comments) ? parsed.comments : INITIAL_COMMENTS,
@@ -99,9 +129,13 @@ function loadInitialLocalState(): LocalFamilyState {
             ? parsed.followedCreators
             : ['Atelier Cosmos'],
           strictWhitelistMode: Boolean(parsed.strictWhitelistMode),
-          parentalPin: parsed.parentalPin || '1234',
+          parentalPin: storedPin,
+          pinStatus,
           activePairing: parsed.activePairing || null,
           interfaceMode: parsed.interfaceMode || 'child',
+          displayLanguage: isSupportedLanguage(parsed.displayLanguage)
+            ? parsed.displayLanguage
+            : 'fr',
         };
       }
     }
@@ -120,9 +154,11 @@ function loadInitialLocalState(): LocalFamilyState {
     savedVideoIds: ['vid-space-1'],
     followedCreators: ['Atelier Cosmos'],
     strictWhitelistMode: false,
-    parentalPin: '1234',
+    parentalPin: '',
+    pinStatus: 'unset',
     activePairing: null,
     interfaceMode: 'child',
+    displayLanguage: 'fr',
   };
 }
 
@@ -130,7 +166,10 @@ function AppContent() {
   const initial = useMemo(() => loadInitialLocalState(), []);
 
   const [interfaceMode, setInterfaceMode] = useState<InterfaceMode>(initial.interfaceMode);
-  const [activeView, setActiveView] = useState<AppView>('feed');
+  const [activeView, setActiveView] = useState<AppView>('parental');
+  const [displayLanguage, setDisplayLanguage] = useState<SupportedLanguage>(
+    initial.displayLanguage,
+  );
   const [profiles, setProfiles] = useState<FamilyProfile[]>(initial.profiles);
   const [activeProfileId, setActiveProfileId] = useState<string>(initial.activeProfileId);
   const [videos, setVideos] = useState<VideoItem[]>(initial.videos);
@@ -145,23 +184,18 @@ function AppContent() {
   const [strictWhitelistMode, setStrictWhitelistMode] = useState<boolean>(
     initial.strictWhitelistMode,
   );
-  const [parentalPin, setParentalPin] = useState<string>(initial.parentalPin);
+  const [parentalPinHash, setParentalPinHash] = useState<string>(initial.parentalPin);
+  const [pinStatus, setPinStatus] = useState<PinStatus>(initial.pinStatus);
   const [activePairing, setActivePairing] = useState<PairingSession | null>(
     initial.activePairing,
   );
   const [interestFilter, setInterestFilter] = useState<'all' | Exclude<ContentNature, 'mixte'>>('all');
 
-  const [isParentUnlocked, setIsParentUnlocked] = useState<boolean>(
-    initial.interfaceMode === 'parent',
-  );
+  const [isParentUnlocked, setIsParentUnlocked] = useState<boolean>(false);
   const [profileModalOpen, setProfileModalOpen] = useState<boolean>(false);
   const [pairingModalOpen, setPairingModalOpen] = useState<boolean>(false);
-  const [pinPromptForParentMode, setPinPromptForParentMode] = useState<boolean>(false);
-  const [modePinInput, setModePinInput] = useState<string>('');
-  const [modePinError, setModePinError] = useState<string | null>(null);
-  const [adminPinInput, setAdminPinInput] = useState<string>('');
-  const [adminPinError, setAdminPinError] = useState<string | null>(null);
   const [pairingBannerMsg, setPairingBannerMsg] = useState<string | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
 
   const [authReady, setAuthReady] = useState<boolean>(false);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
@@ -196,9 +230,11 @@ function AppContent() {
         savedVideoIds,
         followedCreators,
         strictWhitelistMode,
-        parentalPin,
+        parentalPin: parentalPinHash,
+        pinStatus,
         activePairing,
         interfaceMode,
+        displayLanguage,
       };
       localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(payload));
     } catch {
@@ -215,9 +251,11 @@ function AppContent() {
     savedVideoIds,
     followedCreators,
     strictWhitelistMode,
-    parentalPin,
+    parentalPinHash,
+    pinStatus,
     activePairing,
     interfaceMode,
+    displayLanguage,
   ]);
 
   // Firebase Auth & Real-Time Firestore Multi-Device Sync
@@ -225,6 +263,9 @@ function AppContent() {
     const unsub = onAuthStateChanged(auth, (user) => {
       setFirebaseUser(user);
       setAuthReady(true);
+      if (!user) {
+        setIsParentUnlocked(false);
+      }
     });
     return unsub;
   }, []);
@@ -238,7 +279,7 @@ function AppContent() {
     async function initCloudSync() {
       await ensureFamilySeeded(
         familyId,
-        firebaseUser?.displayName || 'Famille LumiClip',
+        firebaseUser?.displayName || 'Famille KidTok',
         INITIAL_PROFILES,
         INITIAL_VIDEOS,
         INITIAL_COMMENTS,
@@ -250,7 +291,11 @@ function AppContent() {
         onFamilyMeta: (meta) => {
           setStrictWhitelistMode(meta.strictWhitelistMode);
           if (meta.activeProfileId) setActiveProfileId(meta.activeProfileId);
-          if (meta.parentalPinHash) setParentalPin(meta.parentalPinHash);
+          setParentalPinHash(meta.parentalPinHash);
+          setPinStatus(meta.pinStatus);
+          if (meta.pinStatus === 'deleted') {
+            setIsParentUnlocked(true);
+          }
         },
         onProfiles: (cloudProfiles) => setProfiles(cloudProfiles),
         onVideos: (cloudVideos) => setVideos(cloudVideos),
@@ -302,8 +347,10 @@ function AppContent() {
         setActiveView('feed');
       }
     } else if (target?.role === 'parent') {
-      setIsParentUnlocked(true);
       setInterfaceMode('parent');
+      if (firebaseUser && pinStatus === 'deleted') {
+        setIsParentUnlocked(true);
+      }
     }
     setProfileModalOpen(false);
     if (firebaseUser) {
@@ -326,19 +373,47 @@ function AppContent() {
       return;
     }
 
-    if (isParentUnlocked || activeProfile?.role === 'parent') {
-      setInterfaceMode('parent');
+    setInterfaceMode('parent');
+    setActiveView('parental');
+    if (firebaseUser && pinStatus === 'deleted') {
       setIsParentUnlocked(true);
-      setActiveView('parental');
-    } else {
-      setModePinError(null);
-      setModePinInput('');
-      setPinPromptForParentMode(true);
     }
   };
 
-  const handleUnlockWithPin = (pin: string): boolean => {
-    if (pin === parentalPin) {
+  const handleGoogleParentSignIn = async () => {
+    setAuthError(null);
+    try {
+      await signInWithGoogleFamily();
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Échec de connexion Google Parent.';
+      setAuthError(msg);
+      throw err;
+    }
+  };
+
+  const handleGoogleParentSignOut = async () => {
+    await signOutFamily();
+    setIsParentUnlocked(false);
+  };
+
+  const handleSetFirstPin = async (rawPin: string) => {
+    const hashed = await hashParentalPin(rawPin);
+    setParentalPinHash(hashed);
+    setPinStatus('active');
+    setIsParentUnlocked(true);
+    setActiveView('parental');
+    if (firebaseUser) {
+      await saveFamilyMeta(firebaseUser.uid, {
+        parentalPinHash: hashed,
+        pinStatus: 'active',
+      });
+    }
+  };
+
+  const handleUnlockWithPin = async (pin: string): Promise<boolean> => {
+    const valid = await verifyParentalPin(pin, parentalPinHash);
+    if (valid) {
       setIsParentUnlocked(true);
       setInterfaceMode('parent');
       return true;
@@ -346,10 +421,106 @@ function AppContent() {
     return false;
   };
 
-  const handleUpdatePin = (newPin: string) => {
-    setParentalPin(newPin);
+  const handleChangePinViaRecovery = async (newPin: string) => {
+    const hashed = await hashParentalPin(newPin);
+    setParentalPinHash(hashed);
+    setPinStatus('active');
+    setIsParentUnlocked(true);
+    setActiveView('parental');
     if (firebaseUser) {
-      void saveFamilyMeta(firebaseUser.uid, { parentalPinHash: newPin });
+      await saveFamilyMeta(firebaseUser.uid, {
+        parentalPinHash: hashed,
+        pinStatus: 'active',
+      });
+    }
+  };
+
+  const handleDeletePinViaRecovery = async () => {
+    setParentalPinHash('');
+    setPinStatus('deleted');
+    setIsParentUnlocked(true);
+    setActiveView('parental');
+    if (firebaseUser) {
+      await saveFamilyMeta(firebaseUser.uid, {
+        parentalPinHash: '',
+        pinStatus: 'deleted',
+      });
+    }
+  };
+
+  const handleRequestEmailOtp = async (): Promise<{ ok: boolean; message: string }> => {
+    if (!firebaseUser) {
+      return { ok: false, message: 'Connectez d’abord votre compte Google.' };
+    }
+    try {
+      const token = await firebaseUser.getIdToken();
+      const res = await fetch('/api/parent/pin-recovery/request', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      const data = (await res.json()) as { error?: string; email?: string };
+      if (!res.ok) {
+        return {
+          ok: false,
+          message: data.error || 'Envoi d’e-mail impossible.',
+        };
+      }
+      return {
+        ok: true,
+        message: `Code de récupération envoyé à ${data.email || firebaseUser.email}.`,
+      };
+    } catch {
+      return {
+        ok: false,
+        message: 'Erreur réseau lors de la demande de récupération par e-mail.',
+      };
+    }
+  };
+
+  const handleVerifyEmailOtp = async (
+    code: string,
+  ): Promise<{ ok: boolean; message: string }> => {
+    if (!firebaseUser) {
+      return { ok: false, message: 'Session Google requise.' };
+    }
+    try {
+      const token = await firebaseUser.getIdToken();
+      const res = await fetch('/api/parent/pin-recovery/verify', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ code }),
+      });
+      const data = (await res.json()) as { error?: string; verified?: boolean };
+      if (!res.ok || !data.verified) {
+        return { ok: false, message: data.error || 'Code invalide.' };
+      }
+      return { ok: true, message: 'Code vérifié avec succès.' };
+    } catch {
+      return { ok: false, message: 'Erreur lors de la vérification du code.' };
+    }
+  };
+
+  const handleReauthGoogleEmail = async (): Promise<{ ok: boolean; message: string }> => {
+    if (!firebaseUser) {
+      return { ok: false, message: 'Connectez votre compte Google.' };
+    }
+    try {
+      await reauthenticateParentGoogle();
+      return {
+        ok: true,
+        message: `Adresse e-mail Google (${firebaseUser.email}) confirmée.`,
+      };
+    } catch {
+      return {
+        ok: false,
+        message: 'Confirmation Google annulée ou bloquée.',
+      };
     }
   };
 
@@ -382,7 +553,7 @@ function AppContent() {
 
   const handleGeneratePairingQr = (profile: FamilyProfile) => {
     const origin =
-      typeof window !== 'undefined' ? window.location.origin : 'https://lumiclip.app';
+      typeof window !== 'undefined' ? window.location.origin : 'https://kidtok.app';
     const session = buildPairingSession(origin, profile.id, profile.name);
     setActivePairing(session);
   };
@@ -627,7 +798,7 @@ function AppContent() {
     setVideos((prev) => [imported, ...prev]);
     setProfiles((prev) =>
       prev.map((p) =>
-        p.id === 'child-camille' || p.role === 'parent'
+        p.role === 'child' || p.role === 'parent'
           ? { ...p, approvedVideoIds: [imported.id, ...p.approvedVideoIds] }
           : p,
       ),
@@ -678,12 +849,9 @@ function AppContent() {
     { id: 'admin', label: 'Admin', icon: Globe, parentOnly: true },
   ];
 
-  const visibleNavItems =
-    interfaceMode === 'child'
-      ? allNavItems.filter((item) => !item.parentOnly)
-      : allNavItems;
-
-  const isParentAuthorized = isParentUnlocked || activeProfile?.role === 'parent';
+  const parentRequiresAuthPortal =
+    interfaceMode === 'parent' &&
+    (!firebaseUser || pinStatus === 'unset' || (pinStatus === 'active' && !isParentUnlocked));
 
   return (
     <div
@@ -706,8 +874,10 @@ function AppContent() {
           savedVideoIds={savedVideoIds}
           followedCreators={followedCreators}
           interestFilter={interestFilter}
+          displayLanguage={displayLanguage}
           pairingBannerMsg={pairingBannerMsg}
           onChangeInterestFilter={setInterestFilter}
+          onChangeDisplayLanguage={setDisplayLanguage}
           onToggleLike={handleToggleLike}
           onToggleSave={handleToggleSave}
           onToggleFollow={handleToggleFollow}
@@ -720,6 +890,23 @@ function AppContent() {
           onOpenPairingModal={() => setPairingModalOpen(true)}
           onOpenProfileModal={() => setProfileModalOpen(true)}
         />
+      ) : parentRequiresAuthPortal ? (
+        <ParentWebPortalView
+          firebaseEmail={firebaseUser?.email || null}
+          firebaseDisplayName={firebaseUser?.displayName || null}
+          pinStatus={pinStatus}
+          authError={authError}
+          onSignInGoogle={handleGoogleParentSignIn}
+          onSignOutGoogle={handleGoogleParentSignOut}
+          onSetFirstPin={handleSetFirstPin}
+          onVerifyExistingPin={handleUnlockWithPin}
+          onChangePinViaRecovery={handleChangePinViaRecovery}
+          onDeletePinViaRecovery={handleDeletePinViaRecovery}
+          onRequestEmailOtp={handleRequestEmailOtp}
+          onVerifyEmailOtp={handleVerifyEmailOtp}
+          onReauthGoogleEmail={handleReauthGoogleEmail}
+          onBackToChildApp={() => handleSwitchInterfaceMode('child')}
+        />
       ) : (
         <>
       {/* Strict 3-Zone Top Bar Contract */}
@@ -727,14 +914,19 @@ function AppContent() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-8">
           <button
             type="button"
-            onClick={() => setActiveView('feed')}
-            className="text-xl font-display font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 cursor-pointer"
+            onClick={() => setActiveView('parental')}
+            className="flex items-center gap-2.5 text-xl font-display font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 cursor-pointer"
           >
-            LumiClip
+            <img
+              src="/kidtok-icon.jpg"
+              alt=""
+              className="w-8 h-8 rounded-lg object-cover shrink-0"
+            />
+            <span>KidTok</span>
           </button>
 
           <nav className="hidden md:flex items-center gap-6 text-sm font-medium" aria-label="Navigation principale">
-            {visibleNavItems.map((item) => {
+            {allNavItems.map((item) => {
               const active = activeView === item.id;
               return (
                 <button
@@ -760,7 +952,7 @@ function AppContent() {
               className="px-3.5 py-2 bg-slate-900 text-white text-xs font-medium rounded-lg hover:bg-slate-800 transition-colors flex items-center gap-2 whitespace-nowrap shrink-0"
             >
               <UserIcon className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{activeProfile?.name || 'Profil'}</span>
+              <span>{firebaseUser?.displayName || activeProfile?.name || 'Parent'}</span>
             </button>
           </div>
         </div>
@@ -775,22 +967,14 @@ function AppContent() {
               <button
                 type="button"
                 onClick={() => handleSwitchInterfaceMode('child')}
-                className={`px-3 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
-                  interfaceMode === 'child'
-                    ? 'bg-white text-slate-900 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
+                className="px-3 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap text-slate-600 hover:text-slate-900"
               >
                 App Enfant
               </button>
               <button
                 type="button"
                 onClick={() => handleSwitchInterfaceMode('parent')}
-                className={`px-3 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
-                  interfaceMode === 'parent'
-                    ? 'bg-white text-slate-900 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
+                className="px-3 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap bg-white text-slate-900 shadow-sm"
               >
                 App Parent
               </button>
@@ -826,7 +1010,9 @@ function AppContent() {
             devices={devices}
             likedVideoIds={likedVideoIds}
             interestFilter={interestFilter}
+            displayLanguage={displayLanguage}
             onChangeInterestFilter={setInterestFilter}
+            onChangeDisplayLanguage={setDisplayLanguage}
             onToggleLike={handleToggleLike}
             onAddComment={handleAddComment}
             onReportVideo={handleReportVideo}
@@ -848,21 +1034,27 @@ function AppContent() {
             activeProfile={activeProfile}
             videos={videos}
             devices={devices}
+            activityLogs={activityLogs}
             strictWhitelistMode={strictWhitelistMode}
-            parentalPin={parentalPin}
+            pinStatus={pinStatus}
             isParentUnlocked={isParentUnlocked}
             firebaseEmail={firebaseUser?.email || null}
+            displayLanguage={displayLanguage}
             activePairing={activePairing}
             onGeneratePairingQr={handleGeneratePairingQr}
             onUnlockWithPin={handleUnlockWithPin}
-            onUpdatePin={handleUpdatePin}
+            onChangePinViaRecovery={handleChangePinViaRecovery}
+            onDeletePinViaRecovery={handleDeletePinViaRecovery}
+            onRequestEmailOtp={handleRequestEmailOtp}
+            onVerifyEmailOtp={handleVerifyEmailOtp}
+            onReauthGoogleEmail={handleReauthGoogleEmail}
             onSelectProfile={handleSelectProfile}
             onUpdateProfile={handleUpdateProfile}
             onToggleStrictWhitelist={handleToggleStrictWhitelist}
             onToggleVideoForChild={handleToggleVideoForChild}
             onModerateVideo={handleModerateVideo}
-            onSignInGoogle={() => void signInWithGoogleFamily()}
-            onSignOutGoogle={() => void signOutFamily()}
+            onSignInGoogle={() => void handleGoogleParentSignIn()}
+            onSignOutGoogle={() => void handleGoogleParentSignOut()}
             onSyncCurrentDevice={() => {
               const firstVid = rankedVideos[0]?.video || videos[0];
               if (firstVid) handleSyncDevicePosition(firstVid, 0);
@@ -875,74 +1067,24 @@ function AppContent() {
         )}
 
         {activeView === 'admin' && (
-          isParentAuthorized ? (
-            <AdminImportView
-              videos={videos}
-              onImportVideo={handleImportAdminVideo}
-              onModerateVideo={handleModerateVideo}
-              onUpdateContentNature={handleUpdateContentNature}
-              onDeleteVideo={handleDeleteVideo}
-            />
-          ) : (
-            <div className="max-w-md mx-auto px-4 py-12">
-              <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
-                <h1 className="text-lg font-display font-semibold text-slate-900">
-                  Espace Admin réservé aux parents
-                </h1>
-                <p className="text-xs text-slate-600">
-                  Saisissez le code PIN parental (par défaut : <span className="font-mono font-semibold">{parentalPin}</span>) pour gérer l’importation multi-plateformes.
-                </p>
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (handleUnlockWithPin(adminPinInput.trim())) {
-                      setAdminPinError(null);
-                      setAdminPinInput('');
-                    } else {
-                      setAdminPinError('Code PIN incorrect.');
-                    }
-                  }}
-                  className="space-y-3"
-                >
-                  <label htmlFor="admin-pin-gate" className="sr-only">
-                    Code PIN parental pour Admin
-                  </label>
-                  <input
-                    id="admin-pin-gate"
-                    type="password"
-                    inputMode="numeric"
-                    maxLength={6}
-                    value={adminPinInput}
-                    onChange={(e) => setAdminPinInput(e.target.value)}
-                    placeholder="••••"
-                    className="w-full px-3 py-2.5 text-center font-mono text-lg tracking-widest border border-slate-200 rounded-lg"
-                  />
-                  {adminPinError && (
-                    <p role="alert" className="text-xs text-rose-700">
-                      {adminPinError}
-                    </p>
-                  )}
-                  <button
-                    type="submit"
-                    className="w-full py-2.5 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors"
-                  >
-                    Accéder à l’onglet Admin
-                  </button>
-                </form>
-              </div>
-            </div>
-          )
+          <AdminImportView
+            videos={videos}
+            displayLanguage={displayLanguage}
+            onChangeDisplayLanguage={setDisplayLanguage}
+            onImportVideo={handleImportAdminVideo}
+            onModerateVideo={handleModerateVideo}
+            onUpdateContentNature={handleUpdateContentNature}
+            onDeleteVideo={handleDeleteVideo}
+          />
         )}
       </main>
 
       {/* Mobile Bottom Thumb-Zone Navigation (<= 15% cap) */}
       <nav
-        className={`md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 grid h-14 ${
-          visibleNavItems.length === 2 ? 'grid-cols-2' : 'grid-cols-5'
-        }`}
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 grid h-14 grid-cols-5"
         aria-label="Navigation mobile"
       >
-        {visibleNavItems.map((item) => {
+        {allNavItems.map((item) => {
           const Icon = item.icon;
           const active = activeView === item.id;
           return (
@@ -961,73 +1103,6 @@ function AppContent() {
         })}
       </nav>
         </>
-      )}
-
-      {/* PIN Modal when switching from App Enfant -> App Parent */}
-      {pinPromptForParentMode && (
-        <div
-          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="switch-parent-modal-title"
-        >
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-sm w-full p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 id="switch-parent-modal-title" className="text-base font-display font-semibold text-slate-900">
-                Passer à l’App Parent
-              </h2>
-              <button
-                type="button"
-                aria-label="Fermer"
-                onClick={() => setPinPromptForParentMode(false)}
-                className="p-1.5 text-slate-500 hover:text-slate-900 rounded-lg"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <p className="text-xs text-slate-600">
-              Saisissez le code PIN parental (par défaut : <span className="font-mono font-semibold">{parentalPin}</span>).
-            </p>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (handleUnlockWithPin(modePinInput.trim())) {
-                  setPinPromptForParentMode(false);
-                  setModePinError(null);
-                  setActiveView('parental');
-                } else {
-                  setModePinError('Code PIN incorrect.');
-                }
-              }}
-              className="space-y-3"
-            >
-              <label htmlFor="mode-parent-pin" className="sr-only">
-                Code PIN parental
-              </label>
-              <input
-                id="mode-parent-pin"
-                type="password"
-                inputMode="numeric"
-                maxLength={6}
-                value={modePinInput}
-                onChange={(e) => setModePinInput(e.target.value)}
-                placeholder="••••"
-                className="w-full px-3 py-2 text-center font-mono text-lg tracking-widest border border-slate-200 rounded-lg"
-              />
-              {modePinError && (
-                <p role="alert" className="text-xs text-rose-700">
-                  {modePinError}
-                </p>
-              )}
-              <button
-                type="submit"
-                className="w-full py-2.5 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700"
-              >
-                Ouvrir l’App Parent
-              </button>
-            </form>
-          </div>
-        </div>
       )}
 
       {/* Child QR Code Pairing Modal */}
@@ -1059,7 +1134,7 @@ function AppContent() {
                 onClick={() => setProfileModalOpen(false)}
                 className="p-1.5 text-slate-500 hover:text-slate-900 rounded-lg"
               >
-                <X className="w-4 h-4" />
+                <span aria-hidden="true" className="text-sm font-bold">✕</span>
               </button>
             </div>
 
@@ -1082,7 +1157,7 @@ function AppContent() {
                       <p className="text-xs text-slate-600">
                         {prof.role === 'parent'
                           ? 'Parent · Accès complet & modération'
-                          : `Enfant · Âge ${prof.ageBracket} ans · Limite ${prof.dailyLimitMinutes} min/j`}
+                          : `Enfant · ${prof.childAge ? `${prof.childAge} ans` : prof.ageBracket} · ${prof.schoolLevel || 'Cours ciblés'} · Verrouillage ${prof.dailyLimitMinutes} min/j`}
                       </p>
                     </div>
                     {isSelected && (
@@ -1104,7 +1179,7 @@ function AppContent() {
               {firebaseUser ? (
                 <button
                   type="button"
-                  onClick={() => void signOutFamily()}
+                  onClick={() => void handleGoogleParentSignOut()}
                   className="px-3 py-1.5 border border-slate-200 text-xs font-medium rounded-lg hover:bg-slate-50"
                 >
                   Déconnexion
@@ -1112,7 +1187,7 @@ function AppContent() {
               ) : (
                 <button
                   type="button"
-                  onClick={() => void signInWithGoogleFamily()}
+                  onClick={() => void handleGoogleParentSignIn()}
                   className="px-3 py-1.5 bg-blue-600 text-white text-xs font-medium rounded-lg hover:bg-blue-700 whitespace-nowrap"
                 >
                   Connecter Google

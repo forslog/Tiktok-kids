@@ -47,7 +47,7 @@ export const MUSIC_TRACKS: MusicTrackPreset[] = [
   {
     id: 'lofi_etude',
     title: 'Lo-Fi Étude Calme',
-    artist: 'Studio LumiClip',
+    artist: 'Studio KidTok',
     bpm: 86,
     notes: [261.63, 329.63, 392.0, 493.88, 392.0, 329.63],
     waveform: 'sine',
@@ -92,8 +92,17 @@ export const INITIAL_PROFILES: FamilyProfile[] = [
     name: 'Léo (9 ans)',
     role: 'child',
     ageBracket: '6-9',
+    childAge: 9,
+    schoolLevel: 'CM1',
     allowedCategories: ['Sciences', 'Art & DIY', 'Code & Robotique', 'Cuisine'],
     dailyLimitMinutes: 30,
+    themeLimitsMinutes: {
+      Sciences: 15,
+      'Art & DIY': 10,
+      'Code & Robotique': 15,
+      Cuisine: 10,
+    },
+    manualAppLocked: false,
     bedtimeHour: '20:30',
     avatarColor: '#2563EB',
     approvedVideoIds: ['vid-space-1', 'vid-origami-2', 'vid-robot-4', 'vid-smoothie-5'],
@@ -103,8 +112,19 @@ export const INITIAL_PROFILES: FamilyProfile[] = [
     name: 'Camille (14 ans)',
     role: 'child',
     ageBracket: '14-17',
+    childAge: 14,
+    schoolLevel: '3e',
     allowedCategories: ['Sciences', 'Art & DIY', 'Sport', 'Musique', 'Cuisine', 'Code & Robotique'],
     dailyLimitMinutes: 60,
+    themeLimitsMinutes: {
+      Sciences: 25,
+      'Art & DIY': 20,
+      Sport: 20,
+      Musique: 20,
+      Cuisine: 15,
+      'Code & Robotique': 25,
+    },
+    manualAppLocked: false,
     bedtimeHour: '22:00',
     avatarColor: '#0D9488',
     approvedVideoIds: [
@@ -142,6 +162,30 @@ export const INITIAL_VIDEOS: VideoItem[] = [
   {
     id: 'vid-space-1',
     title: 'Le système solaire à l’échelle en 35 secondes',
+    description:
+      'Découvre la taille et les distances réelles des 8 planètes autour du Soleil en maquette rapide.',
+    translations: {
+      fr: {
+        title: 'Le système solaire à l’échelle en 35 secondes',
+        description:
+          'Découvre la taille et les distances réelles des 8 planètes autour du Soleil en maquette rapide.',
+      },
+      en: {
+        title: 'The Solar System to Scale in 35 Seconds',
+        description:
+          'Discover the real sizes and distances of all 8 planets orbiting the Sun in a quick model.',
+      },
+      es: {
+        title: 'El sistema solar a escala en 35 segundos',
+        description:
+          'Descubre el tamaño y las distancias reales de los 8 planetas alrededor del Sol en una maqueta rápida.',
+      },
+      ar: {
+        title: 'المجموعة الشمسية بمقياس حقيقي في 35 ثانية',
+        description:
+          'اكتشف الأحجام والمسافات الحقيقية للكواكب الثمانية حول الشمس في نموذج مبسط.',
+      },
+    },
     creatorName: 'Atelier Cosmos',
     platform: 'lumiclip',
     sourceUrl: '',
@@ -149,6 +193,7 @@ export const INITIAL_VIDEOS: VideoItem[] = [
     thumbnailUrl: '/src/assets/images/video_poster_science_space_1796733469054.jpg',
     category: 'Sciences',
     ageBracket: '6-9',
+    schoolLevels: ['CE2', 'CM1', 'CM2', '6e'],
     durationSec: 35,
     filterId: 'solaire',
     musicTrackId: 'synthe_retro',
@@ -164,6 +209,30 @@ export const INITIAL_VIDEOS: VideoItem[] = [
   {
     id: 'vid-origami-2',
     title: 'Plier une grue géométrique étape par étape',
+    description:
+      'Apprends les plis de base avec un simple carré de papier 15x15 cm pour réussir ta grue.',
+    translations: {
+      fr: {
+        title: 'Plier une grue géométrique étape par étape',
+        description:
+          'Apprends les plis de base avec un simple carré de papier 15x15 cm pour réussir ta grue.',
+      },
+      en: {
+        title: 'Fold a Geometric Paper Crane Step by Step',
+        description:
+          'Learn the basic origami folds with a 15x15 cm square sheet to craft your paper crane.',
+      },
+      es: {
+        title: 'Doblar una grulla geométrica paso a paso',
+        description:
+          'Aprende los pliegues básicos con un cuadrado de papel de 15x15 cm para crear tu grulla.',
+      },
+      ar: {
+        title: 'طي طائر الكركي الهندسي خطوة بخطوة',
+        description:
+          'تعلّم طيّات الأوريغامي الأساسية باستخدام ورقة مربعة مقاس 15×15 سم لصنع مجسمك.',
+      },
+    },
     creatorName: 'Atelier Papier',
     platform: 'lumiclip',
     sourceUrl: '',
@@ -171,6 +240,7 @@ export const INITIAL_VIDEOS: VideoItem[] = [
     thumbnailUrl: '/src/assets/images/video_poster_origami_art_1796733470891.jpg',
     category: 'Art & DIY',
     ageBracket: '6-9',
+    schoolLevels: ['CP', 'CE1', 'CE2', 'CM1'],
     durationSec: 42,
     filterId: 'pastel',
     musicTrackId: 'acoustique_douce',
@@ -186,6 +256,30 @@ export const INITIAL_VIDEOS: VideoItem[] = [
   {
     id: 'vid-robot-4',
     title: 'Programmer une matrice LED sur robot éducatif',
+    description:
+      'Crée une boucle simple et utilise le capteur ultrason pour afficher des émotions sur ton robot.',
+    translations: {
+      fr: {
+        title: 'Programmer une matrice LED sur robot éducatif',
+        description:
+          'Crée une boucle simple et utilise le capteur ultrason pour afficher des émotions sur ton robot.',
+      },
+      en: {
+        title: 'Program an LED Matrix on an Educational Robot',
+        description:
+          'Build a simple loop and use the ultrasonic sensor to display custom icons on your robot.',
+      },
+      es: {
+        title: 'Programar una matriz LED en un robot educativo',
+        description:
+          'Crea un bucle sencillo y usa el sensor ultrasónico para mostrar iconos en tu robot.',
+      },
+      ar: {
+        title: 'برمجة مصفوفة LED على روبوت تعليمي',
+        description:
+          'أنشئ حلقة برمجية بسيطة واستخدم مستشعر الموجات فوق الصوتية لعرض رموز على الروبوت.',
+      },
+    },
     creatorName: 'Code & Engrenages',
     platform: 'lumiclip',
     sourceUrl: '',
@@ -193,6 +287,7 @@ export const INITIAL_VIDEOS: VideoItem[] = [
     thumbnailUrl: '/src/assets/images/video_poster_coding_robot_1796733471553.jpg',
     category: 'Code & Robotique',
     ageBracket: '10-13',
+    schoolLevels: ['CM1', 'CM2', '6e', '5e'],
     durationSec: 48,
     filterId: 'contraste',
     musicTrackId: 'lofi_etude',
@@ -208,6 +303,30 @@ export const INITIAL_VIDEOS: VideoItem[] = [
   {
     id: 'vid-smoothie-5',
     title: 'Bol vitaminé mangue, framboise et menthe fraîche',
+    description:
+      'Une recette colorée sans sucre ajouté prête en 3 minutes pour le goûter familial.',
+    translations: {
+      fr: {
+        title: 'Bol vitaminé mangue, framboise et menthe fraîche',
+        description:
+          'Une recette colorée sans sucre ajouté prête en 3 minutes pour le goûter familial.',
+      },
+      en: {
+        title: 'Mango, Raspberry & Fresh Mint Smoothie Bowl',
+        description:
+          'A colorful, no-added-sugar recipe ready in 3 minutes for a healthy family snack.',
+      },
+      es: {
+        title: 'Bol vitamínico de mango, frambuesa y menta fresca',
+        description:
+          'Una receta colorida sin azúcar añadido lista en 3 minutos para la merienda familiar.',
+      },
+      ar: {
+        title: 'وعاء الفيتامينات بالمانجو والتوت والنعناع الطازج',
+        description:
+          'وصفة ملونة دون سكر مضاف تُحضّر في 3 دقائق لوجبة عائلية خفيفة وصحية.',
+      },
+    },
     creatorName: 'Cuisine Famille',
     platform: 'lumiclip',
     sourceUrl: '',
@@ -215,6 +334,7 @@ export const INITIAL_VIDEOS: VideoItem[] = [
     thumbnailUrl: '/src/assets/images/video_poster_culinary_smoothie_1796733472683.jpg',
     category: 'Cuisine',
     ageBracket: '6-9',
+    schoolLevels: ['CE1', 'CE2', 'CM1', 'CM2'],
     durationSec: 28,
     filterId: 'solaire',
     musicTrackId: 'percussions_nature',
@@ -230,6 +350,30 @@ export const INITIAL_VIDEOS: VideoItem[] = [
   {
     id: 'vid-skate-3',
     title: 'Maîtriser l’équilibre du Ollie en sécurité',
+    description:
+      'Placement des pieds, impulsion progressive et port du casque pour réussir ton premier Ollie.',
+    translations: {
+      fr: {
+        title: 'Maîtriser l’équilibre du Ollie en sécurité',
+        description:
+          'Placement des pieds, impulsion progressive et port du casque pour réussir ton premier Ollie.',
+      },
+      en: {
+        title: 'Master Safe Ollie Balance on a Skateboard',
+        description:
+          'Foot placement, controlled pop, and helmet safety tips to land your first Ollie.',
+      },
+      es: {
+        title: 'Dominar el equilibrio del Ollie con seguridad',
+        description:
+          'Posición de los pies, impulso progresivo y uso del casco para lograr tu primer Ollie.',
+      },
+      ar: {
+        title: 'إتقان توازن حركة الأولي بأمان على لوح التزلج',
+        description:
+          'وضع القدمين الصحيح والقفز المتدرج وارتداء الخوذة لإتقان أول حركة أولي.',
+      },
+    },
     creatorName: 'Skate Club Océan',
     platform: 'lumiclip',
     sourceUrl: '',
@@ -237,6 +381,7 @@ export const INITIAL_VIDEOS: VideoItem[] = [
     thumbnailUrl: '/src/assets/images/video_poster_skate_tricks_1796733469960.jpg',
     category: 'Sport',
     ageBracket: '14-17',
+    schoolLevels: ['4e', '3e', '2nde'],
     durationSec: 38,
     filterId: 'cinema',
     musicTrackId: 'energie_pop',
@@ -252,6 +397,30 @@ export const INITIAL_VIDEOS: VideoItem[] = [
   {
     id: 'vid-yt-science-6',
     title: 'Comment fonctionne la poussée d’Archimède ? (YouTube)',
+    description:
+      'Expérience visuelle simple pour comprendre pourquoi certains objets flottent et d’autres coulent.',
+    translations: {
+      fr: {
+        title: 'Comment fonctionne la poussée d’Archimède ? (YouTube)',
+        description:
+          'Expérience visuelle simple pour comprendre pourquoi certains objets flottent et d’autres coulent.',
+      },
+      en: {
+        title: 'How Does Archimedes’ Principle Work? (YouTube)',
+        description:
+          'A clear visual experiment explaining why some objects float while others sink.',
+      },
+      es: {
+        title: '¿Cómo funciona el principio de Arquímedes? (YouTube)',
+        description:
+          'Experimento visual sencillo para entender por qué algunos objetos flotan y otros se hunden.',
+      },
+      ar: {
+        title: 'كيف تعمل قاعدة أرخميدس للطفو؟ (يوتيوب)',
+        description:
+          'تجربة بصرية مبسطة لفهم سبب طفو بعض الأجسام وغوص أخرى في الماء.',
+      },
+    },
     creatorName: 'Science Éclair',
     platform: 'youtube',
     sourceUrl: 'https://www.youtube.com/watch?v=0v86Yk14rf8',
@@ -259,6 +428,7 @@ export const INITIAL_VIDEOS: VideoItem[] = [
     thumbnailUrl: 'https://i.ytimg.com/vi/0v86Yk14rf8/hqdefault.jpg',
     category: 'Sciences',
     ageBracket: '10-13',
+    schoolLevels: ['6e', '5e', '4e', '3e'],
     durationSec: 55,
     filterId: 'normal',
     musicTrackId: 'none',
@@ -273,6 +443,30 @@ export const INITIAL_VIDEOS: VideoItem[] = [
   {
     id: 'vid-pending-7',
     title: 'Mon premier circuit domino géant dans le salon',
+    description:
+      '120 dominos alignés en spirale pour une réaction en chaîne filmée en famille.',
+    translations: {
+      fr: {
+        title: 'Mon premier circuit domino géant dans le salon',
+        description:
+          '120 dominos alignés en spirale pour une réaction en chaîne filmée en famille.',
+      },
+      en: {
+        title: 'My First Giant Living Room Domino Track',
+        description:
+          '120 dominoes arranged in a spiral chain reaction filmed safely at home.',
+      },
+      es: {
+        title: 'Mi primer circuito gigante de dominó en casa',
+        description:
+          '120 fichas de dominó en espiral para una reacción en cadena grabada en familia.',
+      },
+      ar: {
+        title: 'أول مسار دومينو عملاق لي في المنزل',
+        description:
+          '120 قطعة دومينو مرتبة بشكل حلزوني في تفاعل متسلسل ممتع مع العائلة.',
+      },
+    },
     creatorName: 'Léo (9 ans)',
     platform: 'lumiclip',
     sourceUrl: '',
@@ -280,6 +474,7 @@ export const INITIAL_VIDEOS: VideoItem[] = [
     thumbnailUrl: '/src/assets/images/video_poster_origami_art_1796733470891.jpg',
     category: 'Art & DIY',
     ageBracket: '6-9',
+    schoolLevels: ['CP', 'CE1', 'CE2', 'CM1'],
     durationSec: 22,
     filterId: 'retro',
     musicTrackId: 'energie_pop',

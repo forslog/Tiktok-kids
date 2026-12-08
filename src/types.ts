@@ -8,6 +8,20 @@ export type PlatformId =
 
 export type AgeBracket = '6-9' | '10-13' | '14-17';
 
+export type SchoolLevel =
+  | 'CP'
+  | 'CE1'
+  | 'CE2'
+  | 'CM1'
+  | 'CM2'
+  | '6e'
+  | '5e'
+  | '4e'
+  | '3e'
+  | '2nde'
+  | '1ere'
+  | 'Terminale';
+
 export type ContentNature = 'educatif' | 'divertissant' | 'mixte';
 
 export type VideoCategory =
@@ -52,9 +66,18 @@ export interface MusicTrackPreset {
   waveform: OscillatorType;
 }
 
+export type SupportedLanguage = 'fr' | 'en' | 'es' | 'ar';
+
+export interface LocalizedVideoText {
+  title: string;
+  description: string;
+}
+
 export interface VideoItem {
   id: string;
   title: string;
+  description?: string;
+  translations?: Partial<Record<SupportedLanguage, LocalizedVideoText>>;
   creatorName: string;
   platform: PlatformId;
   sourceUrl: string;
@@ -62,6 +85,7 @@ export interface VideoItem {
   thumbnailUrl: string;
   category: VideoCategory;
   ageBracket: AgeBracket;
+  schoolLevels?: SchoolLevel[];
   durationSec: number;
   filterId: FilterId;
   musicTrackId: MusicTrackId;
@@ -81,8 +105,13 @@ export interface FamilyProfile {
   name: string;
   role: 'parent' | 'child';
   ageBracket: AgeBracket | '18+';
+  childAge?: number;
+  schoolLevel?: SchoolLevel;
   allowedCategories: VideoCategory[];
   dailyLimitMinutes: number;
+  themeLimitsMinutes?: Partial<Record<VideoCategory, number>>;
+  manualAppLocked?: boolean;
+  limitResetAtMs?: number;
   bedtimeHour: string;
   avatarColor: string;
   approvedVideoIds: string[];
