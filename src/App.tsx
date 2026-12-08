@@ -563,7 +563,7 @@ function AppContent() {
 
   const handleClaimPairing = (
     code: string,
-    profileId?: string,
+    _profileId?: string,
     deviceName = 'Appareil Enfant',
   ): string | null => {
     const claimError = getPairingClaimError(activePairing, code);

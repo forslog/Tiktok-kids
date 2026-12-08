@@ -36,7 +36,7 @@ export const ChildPairingModal: React.FC<ChildPairingModalProps> = ({
     }
     setError(null);
     const matchedProfile = profiles.find(
-      (p) => p.id === (parsed.profileId || activePairing?.profileId),
+      (p) => p.id === activePairing?.profileId,
     );
     setSuccessMsg(
       `Profil ${matchedProfile?.name || 'Enfant'} sélectionné sur cette session. Aucun nouvel appareil distant n’a été autorisé.`,
