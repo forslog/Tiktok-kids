@@ -374,7 +374,9 @@ pub async fn resolve_video_metadata(raw_url: &str) -> Result<ResolvedVideoMetada
                             {
                                 creator_name = a.chars().take(60).collect();
                             }
-                            if let Some(th) = data.thumbnail_url.filter(|s| s.starts_with("https://")) {
+                            if let Some(th) =
+                                data.thumbnail_url.filter(|s| s.starts_with("https://"))
+                            {
                                 thumbnail_url = th.chars().take(500).collect();
                             }
                         }
