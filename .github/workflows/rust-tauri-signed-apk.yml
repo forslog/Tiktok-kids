@@ -45,17 +45,20 @@ jobs:
 
       - name: Set up Android SDK & NDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools build-tools;34.0.0 platforms;android-34 build-tools;35.0.0 platforms;android-35 ndk;26.3.11579264
 
-      - name: Install Android NDK & Rust Android targets
+      - name: Install Rust Android targets
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi
 
-      - name: Install Android NDK via sdkmanager
+      - name: Export NDK_HOME
         run: |
-          sdkmanager --install "ndk;26.3.11579264"
-          NDK_DIR=$(find "$ANDROID_SDK_ROOT/ndk" -maxdepth 1 -mindepth 1 | sort -V | tail -n 1)
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          NDK_DIR=$(find "$SDK_ROOT/ndk" -maxdepth 1 -mindepth 1 | sort -V | tail -n 1)
           echo "NDK_HOME=${NDK_DIR}" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=${NDK_DIR}" >> "$GITHUB_ENV"
 
       - name: Resolve version
         id: version
@@ -113,7 +116,8 @@ jobs:
 
           RAW_APK=$(find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | head -n 1)
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > release.keystore
-          BUILD_TOOLS_DIR=$(find "$ANDROID_SDK_ROOT/build-tools" -maxdepth 1 -mindepth 1 | sort -V | tail -n 1)
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          BUILD_TOOLS_DIR=$(find "$SDK_ROOT/build-tools" -maxdepth 1 -mindepth 1 | sort -V | tail -n 1)
 
           "$BUILD_TOOLS_DIR/zipalign" -v -p 4 "$RAW_APK" "kidtok-tauri-aligned.apk"
           OUT_APK="kidtok-rust-v${VERSION_NAME}-${GITHUB_RUN_NUMBER}-signed.apk"
