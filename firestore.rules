@@ -36,6 +36,72 @@ service cloud.firestore {
       );
     }
 
+
+    function hasActiveChildMembership(familyId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/families/$(familyId)/memberships/$(request.auth.uid))
+        && get(/databases/$(database)/documents/families/$(familyId)/memberships/$(request.auth.uid)).data.familyId == familyId
+        && get(/databases/$(database)/documents/families/$(familyId)/memberships/$(request.auth.uid)).data.childUid == request.auth.uid
+        && get(/databases/$(database)/documents/families/$(familyId)/memberships/$(request.auth.uid)).data.status == 'active';
+    }
+
+    function isChildForProfile(familyId, profileId) {
+      return hasActiveChildMembership(familyId)
+        && get(/databases/$(database)/documents/families/$(familyId)/memberships/$(request.auth.uid)).data.profileId == profileId
+        && exists(/databases/$(database)/documents/families/$(familyId)/profiles/$(profileId))
+        && get(/databases/$(database)/documents/families/$(familyId)/profiles/$(profileId)).data.ownerId == familyId
+        && get(/databases/$(database)/documents/families/$(familyId)/profiles/$(profileId)).data.role == 'child';
+    }
+
+    function canReadApprovedChildVideo(familyId, videoId) {
+      let membershipPath = /databases/$(database)/documents/families/$(familyId)/memberships/$(request.auth.uid);
+      let profileId = get(membershipPath).data.profileId;
+      let profilePath = /databases/$(database)/documents/families/$(familyId)/profiles/$(profileId);
+      return hasActiveChildMembership(familyId)
+        && exists(profilePath)
+        && get(profilePath).data.ownerId == familyId
+        && get(profilePath).data.role == 'child'
+        && get(profilePath).data.approvedVideoIds is list
+        && get(profilePath).data.approvedVideoIds.hasAny([videoId]);
+    }
+
+    function isValidChildActivityLog(data, familyId) {
+      let membershipPath = /databases/$(database)/documents/families/$(familyId)/memberships/$(request.auth.uid);
+      let profileId = get(membershipPath).data.profileId;
+      let profilePath = /databases/$(database)/documents/families/$(familyId)/profiles/$(profileId);
+      return hasActiveChildMembership(familyId)
+        && data.keys().hasAll(['ownerId', 'profileId', 'profileName', 'videoId', 'videoTitle', 'category', 'deviceName', 'watchedSeconds', 'completed', 'action', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'profileId', 'profileName', 'videoId', 'videoTitle', 'category', 'deviceName', 'watchedSeconds', 'completed', 'action', 'details', 'createdAt'])
+        && data.ownerId == familyId
+        && data.profileId == profileId
+        && exists(profilePath)
+        && get(profilePath).data.role == 'child'
+        && data.profileName == get(profilePath).data.name
+        && isValidId(data.videoId)
+        && data.videoTitle is string && data.videoTitle.size() >= 1 && data.videoTitle.size() <= 140
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 40
+        && data.deviceName == get(membershipPath).data.deviceName
+        && data.watchedSeconds is number && data.watchedSeconds >= 0 && data.watchedSeconds <= 36000
+        && data.completed is bool
+        && data.action in ['watch', 'like', 'comment', 'report']
+        && (!('details' in data) || (data.details is string && data.details.size() <= 240))
+        && data.createdAt == request.time;
+    }
+
+    function isValidChildDevice(data, familyId) {
+      let membershipPath = /databases/$(database)/documents/families/$(familyId)/memberships/$(request.auth.uid);
+      return hasActiveChildMembership(familyId)
+        && data.keys().hasAll(['ownerId', 'deviceName', 'deviceType', 'lastVideoId', 'lastVideoTitle', 'lastPositionSec', 'lastActiveAt'])
+        && data.keys().hasOnly(['ownerId', 'deviceName', 'deviceType', 'lastVideoId', 'lastVideoTitle', 'lastPositionSec', 'lastActiveAt'])
+        && data.ownerId == familyId
+        && data.deviceName == get(membershipPath).data.deviceName
+        && data.deviceType in ['desktop', 'tablet', 'mobile']
+        && isValidId(data.lastVideoId)
+        && data.lastVideoTitle is string && data.lastVideoTitle.size() >= 1 && data.lastVideoTitle.size() <= 140
+        && data.lastPositionSec is number && data.lastPositionSec >= 0 && data.lastPositionSec <= 36000
+        && data.lastActiveAt == request.time;
+    }
+
     function isValidFamilySpace(data) {
       return data.keys().hasAll(['ownerId', 'familyName', 'parentalPinHash', 'strictWhitelistMode', 'activeProfileId', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly(['ownerId', 'familyName', 'parentalPinHash', 'pinStatus', 'strictWhitelistMode', 'activeProfileId', 'createdAt', 'updatedAt'])
@@ -166,8 +232,25 @@ service cloud.firestore {
       );
       allow delete: if isValidId(familyId) && isAdmin();
 
+
+      match /pairingInvites/{inviteId} {
+        allow get, list: if isValidId(familyId) && (isFamilyOwner(familyId) || isAdmin());
+        allow create, update, delete: if false;
+      }
+
+      match /memberships/{childUid} {
+        allow get: if isValidId(familyId) && isValidId(childUid) && (
+          isFamilyOwner(familyId) || isAdmin() ||
+          (isSignedIn() && childUid == request.auth.uid
+            && resource.data.familyId == familyId
+            && resource.data.childUid == request.auth.uid)
+        );
+        allow list: if isValidId(familyId) && (isFamilyOwner(familyId) || isAdmin());
+        allow create, update, delete: if false;
+      }
+
       match /profiles/{profileId} {
-        allow get: if isValidId(familyId) && isValidId(profileId) && (isFamilyOwner(familyId) || isAdmin());
+        allow get: if isValidId(familyId) && isValidId(profileId) && (isFamilyOwner(familyId) || isAdmin() || isChildForProfile(familyId, profileId));
         allow list: if isValidId(familyId) && isFamilyOwner(familyId) && resource.data.ownerId == request.auth.uid;
         allow create: if isValidId(familyId) && isValidId(profileId) && isFamilyOwner(familyId)
           && isValidProfile(incoming())
@@ -186,8 +269,8 @@ service cloud.firestore {
       }
 
       match /videos/{videoId} {
-        allow get: if isValidId(familyId) && isValidId(videoId) && (isFamilyOwner(familyId) || isAdmin());
-        allow list: if isValidId(familyId) && isFamilyOwner(familyId) && resource.data.ownerId == request.auth.uid;
+        allow get: if isValidId(familyId) && isValidId(videoId) && (isFamilyOwner(familyId) || isAdmin() || (resource.data.ownerId == familyId && resource.data.moderationStatus == 'approved' && canReadApprovedChildVideo(familyId, videoId)));
+        allow list: if isValidId(familyId) && ((isFamilyOwner(familyId) && resource.data.ownerId == request.auth.uid) || (resource.data.ownerId == familyId && resource.data.moderationStatus == 'approved' && canReadApprovedChildVideo(familyId, videoId)));
         allow create: if isValidId(familyId) && isValidId(videoId) && isFamilyOwner(familyId)
           && isValidVideo(incoming())
           && incoming().createdAt == request.time
@@ -228,27 +311,26 @@ service cloud.firestore {
       match /activityLogs/{logId} {
         allow get: if isValidId(familyId) && isValidId(logId) && (isFamilyOwner(familyId) || isAdmin());
         allow list: if isValidId(familyId) && isFamilyOwner(familyId) && resource.data.ownerId == request.auth.uid;
-        allow create: if isValidId(familyId) && isValidId(logId) && isFamilyOwner(familyId)
+        allow create: if isValidId(familyId) && isValidId(logId) && ((isFamilyOwner(familyId)
           && isValidActivityLog(incoming())
-          && incoming().createdAt == request.time;
+          && incoming().createdAt == request.time) || isValidChildActivityLog(incoming(), familyId));
         allow update: if false;
         allow delete: if isValidId(familyId) && isValidId(logId) && isAdmin();
       }
 
       match /devices/{deviceId} {
-        allow get: if isValidId(familyId) && isValidId(deviceId) && (isFamilyOwner(familyId) || isAdmin());
+        allow get: if isValidId(familyId) && isValidId(deviceId) && (isFamilyOwner(familyId) || isAdmin() || (deviceId == request.auth.uid && hasActiveChildMembership(familyId)));
         allow list: if isValidId(familyId) && isFamilyOwner(familyId) && resource.data.ownerId == request.auth.uid;
-        allow create: if isValidId(familyId) && isValidId(deviceId) && isFamilyOwner(familyId)
+        allow create: if isValidId(familyId) && isValidId(deviceId) && ((isFamilyOwner(familyId)
           && isValidDevice(incoming())
-          && incoming().lastActiveAt == request.time;
-        allow update: if isValidId(familyId) && isValidId(deviceId) && isValidDevice(incoming()) && (
-          isAdmin() || (
-            isFamilyOwner(familyId)
-            && incoming().ownerId == existing().ownerId
-            && incoming().lastActiveAt == request.time
-            && incoming().diff(existing()).affectedKeys().hasOnly(['deviceName', 'deviceType', 'lastVideoId', 'lastVideoTitle', 'lastPositionSec', 'lastActiveAt'])
-          )
-        );
+          && incoming().lastActiveAt == request.time) || (deviceId == request.auth.uid && isValidChildDevice(incoming(), familyId)));
+        allow update: if isValidId(familyId) && isValidId(deviceId) && ((isAdmin() || (
+          isFamilyOwner(familyId)
+          && isValidDevice(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().lastActiveAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['deviceName', 'deviceType', 'lastVideoId', 'lastVideoTitle', 'lastPositionSec', 'lastActiveAt'])
+        )) || (deviceId == request.auth.uid && isValidChildDevice(incoming(), familyId) && incoming().diff(existing()).affectedKeys().hasOnly(['lastVideoId', 'lastVideoTitle', 'lastPositionSec', 'lastActiveAt'])));
         allow delete: if isValidId(familyId) && isValidId(deviceId) && (isFamilyOwner(familyId) || isAdmin());
       }
     }

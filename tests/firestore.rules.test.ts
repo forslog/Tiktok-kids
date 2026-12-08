@@ -10,10 +10,13 @@ import {
 import {
   collection,
   doc,
+  documentId,
   getDoc,
   getDocs,
   query,
   setDoc,
+  serverTimestamp,
+  updateDoc,
   where,
 } from 'firebase/firestore';
 
@@ -49,9 +52,112 @@ before(async () => {
       dailyLimitMinutes: 60,
       bedtimeHour: '20:00',
       avatarColor: '#123456',
-      approvedVideoIds: [],
+      approvedVideoIds: ['approved-video'],
       createdAt: new Date(),
       updatedAt: new Date(),
+    });
+
+    await setDoc(doc(db, 'families/owner-uid/profiles/other-child-profile'), {
+      ownerId: 'owner-uid',
+      name: 'Other child',
+      role: 'child',
+      ageBracket: '10-13',
+      allowedCategories: ['Sciences'],
+      dailyLimitMinutes: 45,
+      bedtimeHour: '20:00',
+      avatarColor: '#654321',
+      approvedVideoIds: ['other-video'],
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    await setDoc(doc(db, 'families/owner-uid/videos/approved-video'), {
+      ownerId: 'owner-uid',
+      title: 'Approved',
+      creatorName: 'KidTok',
+      platform: 'lumiclip',
+      sourceUrl: '',
+      embedUrl: '',
+      thumbnailUrl: '',
+      category: 'Sciences',
+      ageBracket: '6-9',
+      durationSec: 30,
+      filterId: 'normal',
+      musicTrackId: 'none',
+      overlayText: '',
+      moderationStatus: 'approved',
+      likesCount: 0,
+      viewsCount: 0,
+      isEducational: true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    await setDoc(doc(db, 'families/owner-uid/videos/blocked-video'), {
+      ownerId: 'owner-uid',
+      title: 'Blocked',
+      creatorName: 'KidTok',
+      platform: 'lumiclip',
+      sourceUrl: '',
+      embedUrl: '',
+      thumbnailUrl: '',
+      category: 'Sciences',
+      ageBracket: '6-9',
+      durationSec: 30,
+      filterId: 'normal',
+      musicTrackId: 'none',
+      overlayText: '',
+      moderationStatus: 'blocked',
+      likesCount: 0,
+      viewsCount: 0,
+      isEducational: true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+
+    await setDoc(doc(db, 'families/owner-uid/videos/unassigned-video'), {
+      ownerId: 'owner-uid',
+      title: 'Unassigned',
+      creatorName: 'KidTok',
+      platform: 'lumiclip',
+      sourceUrl: '',
+      embedUrl: '',
+      thumbnailUrl: '',
+      category: 'Sciences',
+      ageBracket: '6-9',
+      durationSec: 30,
+      filterId: 'normal',
+      musicTrackId: 'none',
+      overlayText: '',
+      moderationStatus: 'approved',
+      likesCount: 0,
+      viewsCount: 0,
+      isEducational: true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+
+    await setDoc(doc(db, 'families/owner-uid/memberships/child-device-uid'), {
+      ownerId: 'owner-uid',
+      familyId: 'owner-uid',
+      profileId: 'child-profile',
+      childUid: 'child-device-uid',
+      deviceId: 'child-device-uid',
+      deviceName: 'Tablet enfant',
+      status: 'active',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      revokedAt: null,
+    });
+    await setDoc(doc(db, 'families/owner-uid/memberships/revoked-child-uid'), {
+      ownerId: 'owner-uid',
+      familyId: 'owner-uid',
+      profileId: 'child-profile',
+      childUid: 'revoked-child-uid',
+      deviceId: 'revoked-child-uid',
+      deviceName: 'Ancienne tablette',
+      status: 'revoked',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      revokedAt: new Date(),
     });
   });
 });
@@ -91,11 +197,89 @@ test('unauthenticated clients cannot read family data', async () => {
   await assertFails(getDoc(doc(db, 'families/owner-uid/profiles/child-profile')));
 });
 
-test('anonymous child identity is denied until an explicit membership model exists', async () => {
+test('active child can read only its own profile and membership, never family secrets', async () => {
   const db = testEnv.authenticatedContext('child-device-uid').firestore();
 
   await assertFails(getDoc(doc(db, 'families/owner-uid')));
-  await assertFails(getDoc(doc(db, 'families/owner-uid/profiles/child-profile')));
+  await assertSucceeds(getDoc(doc(db, 'families/owner-uid/profiles/child-profile')));
+  await assertFails(getDoc(doc(db, 'families/owner-uid/profiles/other-child-profile')));
+  await assertSucceeds(getDoc(doc(db, 'families/owner-uid/memberships/child-device-uid')));
+  await assertFails(getDoc(doc(db, 'families/owner-uid/memberships/revoked-child-uid')));
+});
+
+test('active child reads only approved videos explicitly assigned to its profile', async () => {
+  const db = testEnv.authenticatedContext('child-device-uid').firestore();
+
+  await assertSucceeds(getDoc(doc(db, 'families/owner-uid/videos/approved-video')));
+  await assertFails(getDoc(doc(db, 'families/owner-uid/videos/blocked-video')));
+  await assertFails(getDoc(doc(db, 'families/owner-uid/videos/unassigned-video')));
+  await assertSucceeds(getDocs(query(
+    collection(db, 'families/owner-uid/videos'),
+    where('ownerId', '==', 'owner-uid'),
+    where('moderationStatus', '==', 'approved'),
+    where(documentId(), 'in', ['approved-video']),
+  )));
+  await assertFails(getDocs(query(
+    collection(db, 'families/owner-uid/videos'),
+    where('ownerId', '==', 'owner-uid'),
+    where('moderationStatus', '==', 'approved'),
+  )));
+});
+
+test('revoked or unknown child devices cannot read profile or approved videos', async () => {
+  const revokedDb = testEnv.authenticatedContext('revoked-child-uid').firestore();
+  const unknownDb = testEnv.authenticatedContext('unknown-child-uid').firestore();
+
+  await assertFails(getDoc(doc(revokedDb, 'families/owner-uid/profiles/child-profile')));
+  await assertFails(getDoc(doc(revokedDb, 'families/owner-uid/videos/approved-video')));
+  await assertFails(getDoc(doc(unknownDb, 'families/owner-uid/profiles/child-profile')));
+});
+
+test('child cannot alter parent settings or memberships, but can write its own device state and activity', async () => {
+  const db = testEnv.authenticatedContext('child-device-uid').firestore();
+
+  await assertFails(updateDoc(doc(db, 'families/owner-uid/profiles/child-profile'), { dailyLimitMinutes: 480 }));
+  await assertFails(updateDoc(doc(db, 'families/owner-uid'), { parentalPinHash: 'stolen' }));
+  await assertFails(updateDoc(doc(db, 'families/owner-uid/memberships/child-device-uid'), { status: 'revoked' }));
+  await assertFails(updateDoc(doc(db, 'families/owner-uid/videos/approved-video'), { moderationStatus: 'blocked' }));
+
+  await setDoc(doc(db, 'families/owner-uid/devices/child-device-uid'), {
+    ownerId: 'owner-uid',
+    deviceName: 'Tablet enfant',
+    deviceType: 'tablet',
+    lastVideoId: 'approved-video',
+    lastVideoTitle: 'Approved',
+    lastPositionSec: 12,
+    lastActiveAt: serverTimestamp(),
+  });
+
+  await setDoc(doc(db, 'families/owner-uid/activityLogs/child-log-1'), {
+    ownerId: 'owner-uid',
+    profileId: 'child-profile',
+    profileName: 'Child',
+    videoId: 'approved-video',
+    videoTitle: 'Approved',
+    category: 'Sciences',
+    deviceName: 'Tablet enfant',
+    watchedSeconds: 12,
+    completed: false,
+    action: 'watch',
+    createdAt: serverTimestamp(),
+  });
+
+  await assertFails(setDoc(doc(db, 'families/owner-uid/activityLogs/child-log-forged'), {
+    ownerId: 'owner-uid',
+    profileId: 'other-child-profile',
+    profileName: 'Other child',
+    videoId: 'approved-video',
+    videoTitle: 'Approved',
+    category: 'Sciences',
+    deviceName: 'Tablet enfant',
+    watchedSeconds: 12,
+    completed: false,
+    action: 'watch',
+    createdAt: serverTimestamp(),
+  }));
 });
 
 test('the app named Firestore database is explicitly mapped to the secured rules file', () => {

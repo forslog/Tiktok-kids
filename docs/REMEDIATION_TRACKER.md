@@ -35,7 +35,7 @@ Règle : ne déclarer un chantier terminé qu'avec une preuve de code et, lorsqu
 | P0 | Temps d'écran | La lecture des événements du jour n'est plus plafonnée à 100 pour l'application des quotas ; toutefois les événements restent écrits par le client et peuvent être falsifiés. Déplacer la comptabilisation et l'application des quotas vers une autorité serveur, avec agrégats journaliers transactionnels. |
 | P1 | API Axum | Corrigé partiellement : loopback par défaut et CORS explicite. Les routes n'ont toujours pas d'authentification Firebase ; ne pas exposer publiquement avant contrôle d'accès et limitation de débit. |
 | P1 | Modération | Le filtre lexical ne constitue pas une modération fiable pour mineurs. Ajouter détection PII/contextuelle et un parcours de revue humaine. |
-| P1 | Règles Firestore | Première suite Emulator ajoutée : propriétaire vérifié autorisé, autre UID refusé, non-auth refusé, identité enfant anonyme refusée tant que le modèle d'appartenance n'existe pas. Étendre les tests aux mutations sensibles et au futur membership. |
+| P1 | Règles Firestore | Première suite Emulator validée pour le propriétaire et les refus inter-famille ; extension en cours pour le membership enfant actif, les vidéos approuvées, les écritures appareil/journaux et la révocation. |
 | P1 | Résilience Cloud | Vérifier configuration du proxy de confiance et comportement du rate limiting derrière le proxy réellement utilisé en production. |
 | P2 | Performance | Mesurer les recalculs React, les abonnements Firestore, le coût des listes et le chargement vidéo sur appareils Android modestes. |
 
@@ -100,6 +100,17 @@ Règle : ne déclarer un chantier terminé qu'avec une preuve de code et, lorsqu
 - Android run **#48** — `48179711210` : installation des dépendances, compilation Firebase Functions, typecheck, lint, tests unitaires, tests Firestore Emulator (règles et cinq tests transactionnels), build Vite et préparation Capacitor réussis.
 - Build APK, signature, vérification, checksum, upload et publication GitHub Release terminés avec succès. Release `v1.0.0+48`, APK 8 899 741 octets ; SHA-256 `71d12d618dcf94e29045e4cd47a90b11ed9eec43c093c7fafb78567b4e7c1860`.
 - Commit documentaire `c641737` : ADR aligné sur le modèle retenu (membership Firestore actif, sans custom claims).
+
+### Autorisations enfant par membership — tranche de règles
+
+- Les règles ajoutent la lecture du seul profil rattaché au membership actif.
+- L'enfant ne lit jamais le document racine famille (PIN et paramètres parentaux).
+- La lecture des vidéos est limitée aux documents approuvés et présents dans `approvedVideoIds` du profil. Les requêtes enfant doivent donc être contraintes par identifiants de documents ; une requête large est refusée.
+- Le membership est lisible par son propriétaire et le parent, mais sa création, modification et suppression restent réservées au backend Admin SDK.
+- L'enfant peut créer ses propres journaux d'activité avec profil et nom d'appareil vérifiés par les règles, et écrire uniquement son état appareil.
+- Aucun accès enfant aux commentaires, à la modération, aux métriques vidéo, au PIN ou aux paramètres familiaux n'est ajouté dans cette tranche.
+- Les tests Emulator ajoutés couvrent profil assigné/non assigné, vidéos approuvées/bloquées/non assignées, requête large refusée, révocation, écriture d'état appareil/journal et refus des mutations parentales.
+- Cette modification de règles doit encore passer la CI avant toute application au projet Firebase de production.
 
 ### Tests d'intégration Firestore — première tranche
 
