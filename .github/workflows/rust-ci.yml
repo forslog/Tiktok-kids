@@ -1,0 +1,34 @@
+name: Rust Backend CI
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'Cargo.toml'
+      - 'rust-backend/**'
+      - '.github/workflows/rust-ci.yml'
+  pull_request:
+    paths:
+      - 'Cargo.toml'
+      - 'rust-backend/**'
+      - '.github/workflows/rust-ci.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust-backend:
+    name: Format and test Rust backend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Check formatting
+        run: cargo fmt --manifest-path rust-backend/Cargo.toml -- --check
+      - name: Run backend unit tests
+        run: cargo test --manifest-path rust-backend/Cargo.toml
