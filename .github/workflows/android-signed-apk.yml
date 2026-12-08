@@ -83,6 +83,8 @@ jobs:
           else
             npm install --no-audit --no-fund --legacy-peer-deps
           fi
+          npm --prefix functions install --no-audit --no-fund
+          npm --prefix functions run build
           npm run typecheck
           npm run lint
           npm run test

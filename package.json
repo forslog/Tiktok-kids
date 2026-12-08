@@ -13,7 +13,9 @@
     "typecheck": "tsc --noEmit",
     "test": "tsx --test src/utils/*.test.ts",
     "test:rules": "tsx --test tests/firestore.rules.test.ts",
-    "test:rules:emulator": "firebase emulators:exec --project demo-kidtok --only firestore \"npm run test:rules\""
+    "test:rules:emulator": "firebase emulators:exec --project demo-kidtok --only firestore \"npm run test:rules && npm run test:pairing\"",
+    "functions:build": "npm --prefix functions run build",
+    "test:pairing": "tsx --test functions/src/pairingService.test.ts"
   },
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",

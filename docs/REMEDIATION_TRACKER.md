@@ -84,6 +84,16 @@ Règle : ne déclarer un chantier terminé qu'avec une preuve de code et, lorsqu
 - Android run **#47** — `48178677720`, commit `a3987beb` : tests et build web terminés avec succès ; compilation APK encore en cours à la dernière vérification. Ne pas le compter comme release validée avant la fin du job.
 - ADR `docs/ADR-001-child-device-identity.md` : architecture proposée pour l'identité enfant, invitations à usage unique, membership révocable, autorisations et migration sans perte. Cette architecture n'est pas encore implémentée ni déployée.
 
+### Backend d'appairage sécurisé — première tranche (code non déployé)
+
+- Ajout d'un package Firebase Functions 2nd gen (Node.js 22), région `europe-west1`, utilisant explicitement la base Firestore nommée de l'application.
+- Endpoint parent : création d'une invitation pour un profil enfant existant ; token aléatoire 256 bits ; stockage du seul hash SHA-256 ; expiration 10 minutes.
+- Endpoint enfant : accepte uniquement une session Firebase Auth anonyme ; la revendication vérifie famille, profil, expiration et statut, puis consomme le token et crée le membership dans une transaction Firestore.
+- Endpoint parent : révocation transactionnelle d'un membership.
+- Aucun custom claim n'est utilisé : le membership Firestore actif est l'autorité de révocation. Cela évite de dépendre du rafraîchissement d'un ID token après révocation.
+- Tests Emulator ajoutés : hash seul stocké, revendication valide, rejeu, expiration, deux claims concurrents (un seul gagnant), révocation et seconde révocation.
+- Le client et les règles Firestore de production ne sont pas encore basculés. Le backend doit être déployé avant activation du parcours QR distant.
+
 ### Tests d'intégration Firestore — première tranche
 
 - Ajout de `firebase.json` avec Firestore Emulator local sur le port 8080.

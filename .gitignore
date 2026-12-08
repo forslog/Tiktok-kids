@@ -11,3 +11,6 @@ coverage/
 *.apk
 android/
 
+
+functions/lib/
+functions/node_modules/
