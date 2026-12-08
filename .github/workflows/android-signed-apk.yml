@@ -105,7 +105,9 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleRelease
+          # Build both variants: release for permanent signing, debug as a usable
+          # phone-installable fallback when release secrets are not configured.
+          ./gradlew assembleRelease assembleDebug
 
       - name: Sign, align & checksum release APK
         id: sign
@@ -117,8 +119,20 @@ jobs:
           VERSION_NAME: ${{ steps.version.outputs.version_name }}
         run: |
           if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
-            echo "::error::Secrets manquants: configurez ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS et ANDROID_KEY_PASSWORD dans GitHub Settings > Secrets."
-            exit 1
+            echo "::warning::Secrets de signature absents. Génération d'un APK DEBUG signé automatiquement par Android/Gradle. Il est installable pour les tests, mais ne peut pas remplacer une version RELEASE déjà installée."
+            DEBUG_APK="android/app/build/outputs/apk/debug/app-debug.apk"
+            if [ ! -f "$DEBUG_APK" ]; then
+              echo "::error::APK DEBUG introuvable: $DEBUG_APK"
+              exit 1
+            fi
+
+            OUT_APK="kidtok-v${VERSION_NAME}-debug.apk"
+            cp "$DEBUG_APK" "$OUT_APK"
+            sha256sum "$OUT_APK" > "${OUT_APK}.sha256"
+            echo "apk_path=${OUT_APK}" >> "$GITHUB_OUTPUT"
+            echo "sha_path=${OUT_APK}.sha256" >> "$GITHUB_OUTPUT"
+            echo "is_signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
 
           UNSIGNED_APK="android/app/build/outputs/apk/release/app-release-unsigned.apk"
@@ -146,6 +160,7 @@ jobs:
 
           echo "apk_path=${OUT_APK}" >> "$GITHUB_OUTPUT"
           echo "sha_path=${OUT_APK}.sha256" >> "$GITHUB_OUTPUT"
+          echo "is_signed=true" >> "$GITHUB_OUTPUT"
 
       - name: Cleanup temporary keystore
         if: always()
@@ -161,7 +176,7 @@ jobs:
           retention-days: 30
 
       - name: Publish GitHub Release on version tag
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') && steps.sign.outputs.is_signed == 'true'
         uses: softprops/action-gh-release@v2
         with:
           files: |
