@@ -295,7 +295,8 @@ export function subscribeFamilySpace(
           approvedVideoIds: Array.isArray(d.approvedVideoIds) ? d.approvedVideoIds : [],
         };
       });
-      if (list.length > 0) callbacks.onProfiles(list);
+      // Empty snapshots are authoritative: propagate deletions to every client.
+      callbacks.onProfiles(list);
     },
     (error) => handleFirestoreError(error, OperationType.LIST, profilesPath),
   );
@@ -344,7 +345,8 @@ export function subscribeFamilySpace(
           createdAtMs: toMillis(d.createdAt),
         };
       });
-      if (list.length > 0) callbacks.onVideos(list);
+      // Empty snapshots are authoritative: propagate deletions to every client.
+      callbacks.onVideos(list);
     },
     (error) => handleFirestoreError(error, OperationType.LIST, videosPath),
   );

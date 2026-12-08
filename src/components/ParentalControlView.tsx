@@ -218,7 +218,8 @@ export const ParentalControlView: React.FC<ParentalControlViewProps> = ({
     }
   };
 
-  if (!isParentUnlocked && activeProfile.role !== 'parent') {
+  // A profile role is not an authentication factor; always require an unlocked parent session.
+  if (!isParentUnlocked) {
     return (
       <div className="max-w-md mx-auto px-4 py-12">
         <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-5">
