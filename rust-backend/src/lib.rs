@@ -411,18 +411,14 @@ mod tests {
 
     #[test]
     fn rejects_credentials_and_non_default_ports_in_platform_urls() {
-        assert!(parse_video_platform_url(
-            "https://user:password@www.youtube.com/watch?v=abc123"
-        )
-        .is_none());
-        assert!(parse_video_platform_url(
-            "https://www.tiktok.com:8443/@creator/video/123456"
-        )
-        .is_none());
-        assert!(parse_video_platform_url(
-            "https://www.youtube.com/watch?v=abc123"
-        )
-        .is_some());
+        assert!(
+            parse_video_platform_url("https://user:password@www.youtube.com/watch?v=abc123")
+                .is_none()
+        );
+        assert!(
+            parse_video_platform_url("https://www.tiktok.com:8443/@creator/video/123456").is_none()
+        );
+        assert!(parse_video_platform_url("https://www.youtube.com/watch?v=abc123").is_some());
     }
 
     #[test]
