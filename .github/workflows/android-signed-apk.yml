@@ -148,7 +148,7 @@ jobs:
           OUT_APK="kidtok-v${VERSION_NAME}-signed.apk"
 
           "$BUILD_TOOLS_DIR/apksigner" sign \
-            --ks release.keystore \
+            --ks release.keystore.p12 \
             --ks-pass "env:ANDROID_KEYSTORE_MASTER_PASSWORD" \
             --ks-key-alias "kidtok-upload" \
             --key-pass "env:ANDROID_KEYSTORE_MASTER_PASSWORD" \
