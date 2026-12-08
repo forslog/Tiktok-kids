@@ -103,6 +103,7 @@ jobs:
             npx tauri android init
           fi
           if [ -d "android-res" ] && [ -d "src-tauri/gen/android/app/src/main/res" ]; then
+            rm -f src-tauri/gen/android/app/src/main/res/drawable*/ic_launcher*
             cp -rf android-res/* src-tauri/gen/android/app/src/main/res/
           fi
           if [ -n "$FIREBASE_ANDROID_GOOGLE_SERVICES_JSON" ] && [ -d "src-tauri/gen/android/app" ]; then

@@ -10,6 +10,7 @@ import {
   User as UserIcon,
 } from 'lucide-react';
 import { ActivityReportsView } from './components/ActivityReportsView';
+import kidtokAppIcon from './assets/images/kidtok_app_icon_1796740860058.jpg';
 import { AdminImportView } from './components/AdminImportView';
 import { ChildPairingModal } from './components/ChildPairingModal';
 import { ChildTikTokShell } from './components/ChildTikTokShell';
@@ -971,7 +972,7 @@ function AppContent() {
             className="flex items-center gap-2.5 text-xl font-display font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <img
-              src="/kidtok-icon.jpg"
+              src={kidtokAppIcon}
               alt=""
               className="w-8 h-8 rounded-lg object-cover shrink-0"
             />

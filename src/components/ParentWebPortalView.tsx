@@ -11,6 +11,7 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
+import kidtokAppIcon from '../assets/images/kidtok_app_icon_1796740860058.jpg';
 import { isValidPinFormat, PinStatus } from '../utils/pinSecurity';
 
 interface ParentWebPortalViewProps {
@@ -176,7 +177,7 @@ export const ParentWebPortalView: React.FC<ParentWebPortalViewProps> = ({
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5">
             <img
-              src="/kidtok-icon.jpg"
+              src={kidtokAppIcon}
               alt=""
               className="w-8 h-8 rounded-lg object-cover shrink-0"
             />
@@ -265,7 +266,7 @@ export const ParentWebPortalView: React.FC<ParentWebPortalViewProps> = ({
             <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-7 space-y-5 shadow-sm">
               <div className="space-y-1.5">
                 <img
-                  src="/kidtok-icon.jpg"
+                  src={kidtokAppIcon}
                   alt="KidTok"
                   className="w-12 h-12 rounded-xl object-cover shadow-sm"
                 />

@@ -89,6 +89,7 @@ jobs:
           fi
           npx cap sync android
           if [ -d "android-res" ] && [ -d "android/app/src/main/res" ]; then
+            rm -f android/app/src/main/res/drawable*/ic_launcher*
             cp -rf android-res/* android/app/src/main/res/
           fi
           if [ -n "$FIREBASE_ANDROID_GOOGLE_SERVICES_JSON" ]; then

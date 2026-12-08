@@ -28,6 +28,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
+import kidtokAppIcon from '../assets/images/kidtok_app_icon_1796740860058.jpg';
 import {
   ALL_CATEGORIES,
   CONTENT_NATURE_LABEL,
@@ -522,8 +523,8 @@ export const ChildTikTokShell: React.FC<ChildTikTokShellProps> = ({
               className="flex items-center gap-2.5 text-2xl font-display font-bold tracking-tight text-white cursor-pointer"
             >
               <img
-                src="/kidtok-icon.jpg"
-                alt=""
+                src={kidtokAppIcon}
+                alt="KidTok"
                 className="w-8 h-8 rounded-lg object-cover shrink-0"
               />
               <span>KidTok</span>
@@ -709,8 +710,15 @@ export const ChildTikTokShell: React.FC<ChildTikTokShellProps> = ({
         {screenTimeStatus.isAppLocked ? (
           <div className="min-h-[calc(100dvh-56px)] lg:min-h-screen flex items-center justify-center p-6 bg-zinc-950">
             <div className="max-w-md w-full bg-zinc-900 border border-white/15 rounded-3xl p-6 sm:p-7 text-center space-y-5 shadow-2xl">
-              <div className="mx-auto w-14 h-14 rounded-2xl bg-[#FE2C55]/15 border border-[#FE2C55]/30 flex items-center justify-center text-[#FE2C55]">
-                <Lock className="w-7 h-7" aria-hidden="true" />
+              <div className="mx-auto relative w-16 h-16">
+                <img
+                  src={kidtokAppIcon}
+                  alt="KidTok"
+                  className="w-16 h-16 rounded-2xl object-cover border border-white/15 shadow-lg"
+                />
+                <span className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-[#FE2C55] border-2 border-zinc-900 flex items-center justify-center text-white">
+                  <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                </span>
               </div>
 
               <div className="space-y-1.5">
@@ -773,6 +781,30 @@ export const ChildTikTokShell: React.FC<ChildTikTokShellProps> = ({
           </div>
         ) : (
         <>
+        {childTab !== 'home' && (
+          <header className="lg:hidden sticky top-0 z-30 h-12 px-4 bg-black/95 backdrop-blur-md border-b border-white/10 flex items-center justify-between">
+            <button
+              type="button"
+              onClick={() => setChildTab('home')}
+              className="flex items-center gap-2 text-base font-display font-bold tracking-tight text-white"
+            >
+              <img
+                src={kidtokAppIcon}
+                alt="KidTok"
+                className="w-7 h-7 rounded-lg object-cover shrink-0"
+              />
+              <span>KidTok</span>
+            </button>
+            <button
+              type="button"
+              onClick={onOpenParentMode}
+              className="px-2.5 py-1.5 rounded-full bg-zinc-900 border border-white/15 text-xs font-medium text-white flex items-center gap-1 whitespace-nowrap"
+            >
+              <Lock className="w-3.5 h-3.5" />
+              <span>Parent</span>
+            </button>
+          </header>
+        )}
         {childTab === 'home' && (
           <div className="h-[calc(100dvh-56px)] lg:h-screen flex items-center justify-center relative overflow-hidden bg-black lg:px-6 lg:py-4 gap-5">
             {currentVideo ? (
@@ -853,15 +885,29 @@ export const ChildTikTokShell: React.FC<ChildTikTokShellProps> = ({
 
                   {/* Floating TikTok Top Tabs Overlay */}
                   <div className="absolute top-3 inset-x-3 z-20 flex items-center justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={onOpenParentMode}
-                      aria-label="Passer à l'App Parent"
-                      className="lg:hidden min-h-[40px] px-2.5 rounded-full bg-black/45 backdrop-blur-sm text-white text-xs font-medium flex items-center gap-1 whitespace-nowrap"
-                    >
-                      <Lock className="w-3.5 h-3.5" />
-                      <span>Parent</span>
-                    </button>
+                    <div className="lg:hidden flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setChildTab('home')}
+                        aria-label="Accueil KidTok"
+                        className="w-9 h-9 rounded-xl overflow-hidden border border-white/20 bg-black/60 shrink-0 shadow-sm"
+                      >
+                        <img
+                          src={kidtokAppIcon}
+                          alt="KidTok"
+                          className="w-full h-full object-cover"
+                        />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={onOpenParentMode}
+                        aria-label="Passer à l'App Parent"
+                        className="min-h-[36px] px-2.5 rounded-full bg-black/50 backdrop-blur-sm text-white text-xs font-medium flex items-center gap-1 whitespace-nowrap"
+                      >
+                        <Lock className="w-3.5 h-3.5" />
+                        <span>Parent</span>
+                      </button>
+                    </div>
 
                     <div
                       className="mx-auto flex items-center gap-5 text-[15px] font-semibold"
