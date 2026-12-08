@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { Download } from 'lucide-react';
-import { ActivityLogItem, FamilyProfile } from '../types';
+import { BookOpen, Download, GraduationCap } from 'lucide-react';
+import { DISCOVER_ASSESSMENTS, DISCOVER_COURSES } from '../data/learningResources';
+import { ActivityLogItem, FamilyProfile, ProfileLearningProgress } from '../types';
 import { computeActivitySummary, exportActivityCsv } from '../utils/reports';
 
 interface ActivityReportsViewProps {
@@ -31,6 +32,22 @@ export const ActivityReportsView: React.FC<ActivityReportsViewProps> = ({
     if (selectedProfileId === 'all') return logs;
     return logs.filter((l) => l.profileId === selectedProfileId);
   }, [logs, selectedProfileId]);
+
+  const learningProgressByProfile = useMemo(() => {
+    try {
+      const raw = localStorage.getItem('kidtok_learning_progress_v1');
+      if (!raw) return {} as Record<string, ProfileLearningProgress>;
+      return JSON.parse(raw) as Record<string, ProfileLearningProgress>;
+    } catch {
+      return {} as Record<string, ProfileLearningProgress>;
+    }
+  }, [logs]);
+
+  const visibleChildProfiles = useMemo(() => {
+    const children = profiles.filter((p) => p.role === 'child');
+    if (selectedProfileId === 'all') return children;
+    return children.filter((c) => c.id === selectedProfileId);
+  }, [profiles, selectedProfileId]);
 
   const handleDownloadCsv = () => {
     const csv = exportActivityCsv(filteredLogs);
@@ -113,6 +130,78 @@ export const ActivityReportsView: React.FC<ActivityReportsViewProps> = ({
           </p>
         </div>
       </div>
+
+      {/* School Learning Progress Summary (Courses, Exams, Interactive Tests) */}
+      {visibleChildProfiles.length > 0 && (
+        <section className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <GraduationCap className="w-4 h-4 text-blue-600" aria-hidden="true" />
+              <h2 className="text-base font-semibold text-slate-900">
+                Suivi scolaire Découvrir (Cours, Examens & Tests)
+              </h2>
+            </div>
+            <span className="text-xs text-slate-500">
+              {DISCOVER_COURSES.length} cours · {DISCOVER_ASSESSMENTS.length} évaluations
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {visibleChildProfiles.map((child) => {
+              const prog = learningProgressByProfile[child.id];
+              const completedCourses = prog?.completedCourseIds?.length || 0;
+              const results = Object.entries(prog?.assessmentResults || {});
+              return (
+                <div
+                  key={child.id}
+                  className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-sm font-semibold text-slate-900">
+                      {child.name}{' '}
+                      <span className="text-xs font-normal text-slate-500">
+                        · {child.schoolLevel || 'CM1'}
+                      </span>
+                    </p>
+                    <span className="text-xs font-medium text-blue-700 flex items-center gap-1 tabular-nums">
+                      <BookOpen className="w-3.5 h-3.5" />
+                      {completedCourses}/{DISCOVER_COURSES.length} cours terminés
+                    </span>
+                  </div>
+                  {results.length === 0 ? (
+                    <p className="text-xs text-slate-500">
+                      Aucun examen ou test interactif complété pour le moment.
+                    </p>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {results.map(([assessmentId, summaryItem]) => {
+                        const meta = DISCOVER_ASSESSMENTS.find((a) => a.id === assessmentId);
+                        return (
+                          <div
+                            key={assessmentId}
+                            className="flex items-center justify-between text-xs bg-white px-3 py-1.5 rounded-lg border border-slate-200"
+                          >
+                            <span className="text-slate-700 truncate pr-2">
+                              {meta?.title || assessmentId}
+                            </span>
+                            <span
+                              className={`font-mono font-semibold tabular-nums shrink-0 ${
+                                summaryItem.passed ? 'text-emerald-700' : 'text-amber-700'
+                              }`}
+                            >
+                              {summaryItem.gradeOutOf20}/20 ({summaryItem.pct}%)
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Category Breakdown */}

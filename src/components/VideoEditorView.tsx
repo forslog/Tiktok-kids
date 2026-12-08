@@ -308,7 +308,11 @@ export const VideoEditorView: React.FC<VideoEditorViewProps> = ({
               onClick={() => setSourceMode('scene')}
               className={`py-2.5 px-3 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 border transition-colors ${
                 sourceMode === 'scene'
-                  ? 'bg-slate-900 text-white border-slate-900'
+                  ? darkTheme
+                    ? 'bg-[#FE2C55] text-white border-[#FE2C55]'
+                    : 'bg-slate-900 text-white border-slate-900'
+                  : darkTheme
+                  ? 'bg-zinc-900 text-zinc-200 border-white/15 hover:bg-zinc-800'
                   : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
               }`}
             >
@@ -317,7 +321,11 @@ export const VideoEditorView: React.FC<VideoEditorViewProps> = ({
             </button>
             <label className={`py-2.5 px-3 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 border cursor-pointer transition-colors ${
               sourceMode === 'file'
-                ? 'bg-slate-900 text-white border-slate-900'
+                ? darkTheme
+                  ? 'bg-[#FE2C55] text-white border-[#FE2C55]'
+                  : 'bg-slate-900 text-white border-slate-900'
+                : darkTheme
+                ? 'bg-zinc-900 text-zinc-200 border-white/15 hover:bg-zinc-800'
                 : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
             }`}>
               <Upload className="w-3.5 h-3.5" />
@@ -334,7 +342,11 @@ export const VideoEditorView: React.FC<VideoEditorViewProps> = ({
               onClick={() => setSourceMode('camera')}
               className={`py-2.5 px-3 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 border transition-colors ${
                 sourceMode === 'camera'
-                  ? 'bg-slate-900 text-white border-slate-900'
+                  ? darkTheme
+                    ? 'bg-[#FE2C55] text-white border-[#FE2C55]'
+                    : 'bg-slate-900 text-white border-slate-900'
+                  : darkTheme
+                  ? 'bg-zinc-900 text-zinc-200 border-white/15 hover:bg-zinc-800'
                   : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
               }`}
             >
@@ -353,6 +365,8 @@ export const VideoEditorView: React.FC<VideoEditorViewProps> = ({
                   className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
                     selectedTheme.id === theme.id
                       ? 'bg-blue-600 text-white'
+                      : darkTheme
+                      ? 'bg-zinc-900 text-zinc-300 border border-white/10 hover:bg-zinc-800'
                       : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                   }`}
                 >
@@ -452,7 +466,7 @@ export const VideoEditorView: React.FC<VideoEditorViewProps> = ({
           {/* Trim & Duration */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label htmlFor="studio-trim-start" className="flex justify-between text-xs font-semibold text-slate-700 mb-1.5">
+              <label htmlFor="studio-trim-start" className={`flex justify-between text-xs font-semibold mb-1.5 ${darkTheme ? 'text-zinc-300' : 'text-slate-700'}`}>
                 <span>Point de départ</span>
                 <span className="font-mono tabular-nums">{trimStartSec}s</span>
               </label>
@@ -468,7 +482,7 @@ export const VideoEditorView: React.FC<VideoEditorViewProps> = ({
             </div>
 
             <div>
-              <label htmlFor="studio-duration" className="flex justify-between text-xs font-semibold text-slate-700 mb-1.5">
+              <label htmlFor="studio-duration" className={`flex justify-between text-xs font-semibold mb-1.5 ${darkTheme ? 'text-zinc-300' : 'text-slate-700'}`}>
                 <span>Durée finale (max 60s)</span>
                 <span className="font-mono tabular-nums">{durationSec}s</span>
               </label>
@@ -486,7 +500,7 @@ export const VideoEditorView: React.FC<VideoEditorViewProps> = ({
 
           {/* Visual Filters */}
           <div className="space-y-2">
-            <span className="block text-xs font-semibold text-slate-700">
+            <span className={`block text-xs font-semibold ${darkTheme ? 'text-zinc-300' : 'text-slate-700'}`}>
               2. Filtre visuel
             </span>
             <div className="flex flex-wrap gap-2">
@@ -498,6 +512,8 @@ export const VideoEditorView: React.FC<VideoEditorViewProps> = ({
                   className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
                     filterId === flt.id
                       ? 'bg-blue-600 text-white'
+                      : darkTheme
+                      ? 'bg-zinc-900 text-zinc-300 border border-white/10 hover:bg-zinc-800'
                       : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                   }`}
                 >
@@ -510,14 +526,14 @@ export const VideoEditorView: React.FC<VideoEditorViewProps> = ({
           {/* Dynamic Music */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <label htmlFor="studio-music" className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+              <label htmlFor="studio-music" className={`text-xs font-semibold flex items-center gap-1.5 ${darkTheme ? 'text-zinc-300' : 'text-slate-700'}`}>
                 <Music className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>3. Musique dynamique</span>
               </label>
               <button
                 type="button"
                 onClick={() => setIsAudioPreviewOn((v) => !v)}
-                className="text-xs font-medium text-blue-600 hover:underline flex items-center gap-1"
+                className={`text-xs font-medium hover:underline flex items-center gap-1 ${darkTheme ? 'text-[#25F4EE]' : 'text-blue-600'}`}
               >
                 {isAudioPreviewOn ? (
                   <>

@@ -103,32 +103,69 @@ jobs:
       - name: Align, Sign & Verify Tauri APK
         id: sign
         env:
+          ANDROID_KEYSTORE_MASTER_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_MASTER_PASSWORD }}
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           VERSION_NAME: ${{ steps.version.outputs.version_name }}
         run: |
-          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
-            echo "::error::Secrets manquants: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD."
+          RAW_APK=$(find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | head -n 1)
+          if [ -z "$RAW_APK" ] || [ ! -f "$RAW_APK" ]; then
+            echo "::error::APK Tauri introuvable."
             exit 1
           fi
 
-          RAW_APK=$(find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | head -n 1)
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > release.keystore
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           BUILD_TOOLS_DIR=$(find "$SDK_ROOT/build-tools" -maxdepth 1 -mindepth 1 | sort -V | tail -n 1)
-
           "$BUILD_TOOLS_DIR/zipalign" -v -p 4 "$RAW_APK" "kidtok-tauri-aligned.apk"
-          OUT_APK="kidtok-rust-v${VERSION_NAME}-${GITHUB_RUN_NUMBER}-signed.apk"
 
-          "$BUILD_TOOLS_DIR/apksigner" sign \
-            --ks release.keystore \
-            --ks-pass "env:ANDROID_KEYSTORE_PASSWORD" \
-            --ks-key-alias "$ANDROID_KEY_ALIAS" \
-            --key-pass "env:ANDROID_KEY_PASSWORD" \
-            --out "$OUT_APK" \
-            "kidtok-tauri-aligned.apk"
+          if [ -n "$ANDROID_KEYSTORE_MASTER_PASSWORD" ] && [ -f "signing/release.keystore.p12.enc" ]; then
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 \
+              -in signing/release.keystore.p12.enc \
+              -out release.keystore.p12 \
+              -pass env:ANDROID_KEYSTORE_MASTER_PASSWORD
+            OUT_APK="kidtok-rust-v${VERSION_NAME}-${GITHUB_RUN_NUMBER}-signed.apk"
+            "$BUILD_TOOLS_DIR/apksigner" sign \
+              --ks release.keystore.p12 \
+              --ks-pass "env:ANDROID_KEYSTORE_MASTER_PASSWORD" \
+              --ks-key-alias "kidtok-upload" \
+              --key-pass "env:ANDROID_KEYSTORE_MASTER_PASSWORD" \
+              --out "$OUT_APK" \
+              "kidtok-tauri-aligned.apk"
+            echo "is_signed=true" >> "$GITHUB_OUTPUT"
+          elif [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > release.keystore
+            OUT_APK="kidtok-rust-v${VERSION_NAME}-${GITHUB_RUN_NUMBER}-signed.apk"
+            "$BUILD_TOOLS_DIR/apksigner" sign \
+              --ks release.keystore \
+              --ks-pass "env:ANDROID_KEYSTORE_PASSWORD" \
+              --ks-key-alias "$ANDROID_KEY_ALIAS" \
+              --key-pass "env:ANDROID_KEY_PASSWORD" \
+              --out "$OUT_APK" \
+              "kidtok-tauri-aligned.apk"
+            echo "is_signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Secrets de signature absents. Signature avec un keystore debug temporaire pour tests."
+            OUT_APK="kidtok-rust-v${VERSION_NAME}-${GITHUB_RUN_NUMBER}-debug.apk"
+            keytool -genkeypair -v \
+              -keystore debug-temp.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=KidTok Debug,O=KidTok,C=FR"
+            "$BUILD_TOOLS_DIR/apksigner" sign \
+              --ks debug-temp.keystore \
+              --ks-pass "pass:android" \
+              --ks-key-alias "androiddebugkey" \
+              --key-pass "pass:android" \
+              --out "$OUT_APK" \
+              "kidtok-tauri-aligned.apk"
+            echo "is_signed=false" >> "$GITHUB_OUTPUT"
+          fi
 
           "$BUILD_TOOLS_DIR/apksigner" verify --verbose "$OUT_APK"
           sha256sum "$OUT_APK" > "${OUT_APK}.sha256"
@@ -138,7 +175,7 @@ jobs:
 
       - name: Cleanup temporary keystore
         if: always()
-        run: rm -f release.keystore kidtok-tauri-aligned.apk
+        run: rm -f release.keystore release.keystore.p12 debug-temp.keystore kidtok-tauri-aligned.apk
 
       - name: Upload Rust/Tauri Signed APK
         uses: actions/upload-artifact@v4

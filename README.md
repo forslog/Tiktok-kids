@@ -11,7 +11,7 @@ KidTok est une application vidéo courte conçue pour les familles et les mineur
 - Filtres visuels temps réel (Original, Solaire, Cinéma, Pastel, Rétro 90s, Net & Vif, Nuit Douce) et piste musicale dynamique Web Audio.
 - Barre d’action complète : avatar créateur + abonnement, j’aime, commentaires modérés en direct, favoris, signalement au parent, disque musical rotatif.
 - **Affichage multilingue instantané (`FR` · `EN` · `ES` · `AR`)** des titres et descriptions vidéo avec prise en charge RTL pour l’arabe.
-- Onglets dédiés : **Pour toi**, **Découvrir** (recherche + catégories + intérêt *Éducatif / Loisirs*), **Créer** (studio intégré), **Activité** (quota temps d’écran & notifications), **Profil**.
+- Onglets dédiés : **Pour toi**, **Découvrir** (**Cours** structurés, **Examens** chronométrés notés sur 20, **Tests interactifs** avec indices, **Fiches PDF** avec lecteur intégré & téléchargement `.pdf`, et **Vidéos**), **Créer** (studio intégré), **Activité** (quota temps d’écran & notifications), **Profil**.
 
 ### 2. Page Web du Parent & Sécurité
 - **Connexion Google (`google_sign_in`) obligatoire** à l’ouverture de l’espace Parent.

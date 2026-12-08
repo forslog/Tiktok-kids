@@ -528,7 +528,12 @@ export async function createVideoDoc(familyId: string, video: VideoItem) {
 export async function updateVideoMetricsOrModeration(
   familyId: string,
   videoId: string,
-  patch: Partial<Pick<VideoItem, 'likesCount' | 'viewsCount' | 'moderationStatus'>>,
+  patch: Partial<
+    Pick<
+      VideoItem,
+      'likesCount' | 'viewsCount' | 'moderationStatus' | 'contentNature' | 'isEducational'
+    >
+  >,
 ) {
   const path = `families/${familyId}/videos/${videoId}`;
   try {

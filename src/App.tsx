@@ -757,6 +757,34 @@ function AppContent() {
     [activeProfile, appendLog],
   );
 
+  const handleLogStudyActivity = useCallback(
+    (entry: {
+      resourceId: string;
+      title: string;
+      category: VideoItem['category'];
+      durationSec: number;
+      completed: boolean;
+      details?: string;
+    }) => {
+      if (!activeProfile) return;
+      appendLog({
+        id: `log-study-${Date.now()}`,
+        profileId: activeProfile.id,
+        profileName: activeProfile.name,
+        videoId: entry.resourceId,
+        videoTitle: entry.title.slice(0, 140),
+        category: entry.category,
+        deviceName: 'Ordinateur Bureau (Actuel)',
+        watchedSeconds: Math.max(0, Math.round(entry.durationSec)),
+        completed: entry.completed,
+        action: 'watch',
+        details: entry.details?.slice(0, 240),
+        createdAtMs: Date.now(),
+      });
+    },
+    [activeProfile, appendLog],
+  );
+
   const handleSyncDevicePosition = useCallback(
     (video: VideoItem, positionSec: number) => {
       const updatedDevice: ConnectedDevice = {
@@ -820,13 +848,20 @@ function AppContent() {
   };
 
   const handleUpdateContentNature = (videoId: string, contentNature: ContentNature) => {
+    const isEducational = contentNature !== 'divertissant';
     setVideos((prev) =>
       prev.map((v) =>
         v.id === videoId
-          ? { ...v, contentNature, isEducational: contentNature !== 'divertissant' }
+          ? { ...v, contentNature, isEducational }
           : v,
       ),
     );
+    if (firebaseUser) {
+      void updateVideoMetricsOrModeration(firebaseUser.uid, videoId, {
+        contentNature,
+        isEducational,
+      });
+    }
   };
 
   const handleDeleteVideo = (videoId: string) => {
@@ -884,6 +919,7 @@ function AppContent() {
           onAddComment={handleAddComment}
           onReportVideo={handleReportVideo}
           onLogWatch={handleLogWatch}
+          onLogStudyActivity={handleLogStudyActivity}
           onSyncDevicePosition={handleSyncDevicePosition}
           onPublishVideo={handlePublishStudioVideo}
           onOpenParentMode={() => handleSwitchInterfaceMode('parent')}

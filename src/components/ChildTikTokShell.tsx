@@ -54,6 +54,7 @@ import {
   computeScreenTimeStatus,
   formatDurationCompact,
 } from '../utils/screenTimeLimits';
+import { DiscoverLearningHub } from './DiscoverLearningHub';
 import { VideoEditorView } from './VideoEditorView';
 
 export type ChildTab = 'home' | 'discover' | 'create' | 'inbox' | 'profile';
@@ -80,6 +81,14 @@ interface ChildTikTokShellProps {
   onAddComment: (video: VideoItem, text: string, blockedReason?: string) => void;
   onReportVideo: (video: VideoItem) => void;
   onLogWatch: (video: VideoItem, seconds: number, completed: boolean) => void;
+  onLogStudyActivity?: (entry: {
+    resourceId: string;
+    title: string;
+    category: VideoCategory;
+    durationSec: number;
+    completed: boolean;
+    details?: string;
+  }) => void;
   onSyncDevicePosition: (video: VideoItem, positionSec: number) => void;
   onPublishVideo: (video: VideoItem) => void;
   onOpenParentMode: () => void;
@@ -134,6 +143,7 @@ export const ChildTikTokShell: React.FC<ChildTikTokShellProps> = ({
   onAddComment,
   onReportVideo,
   onLogWatch,
+  onLogStudyActivity,
   onSyncDevicePosition,
   onPublishVideo,
   onOpenParentMode,
@@ -1349,115 +1359,30 @@ export const ChildTikTokShell: React.FC<ChildTikTokShellProps> = ({
                   type="text"
                   value={discoverQuery}
                   onChange={(e) => setDiscoverQuery(e.target.value)}
-                  placeholder="Rechercher Sciences, Robotique, Origami..."
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') setDiscoverQuery('');
+                  }}
+                  placeholder="Rechercher un cours, un examen, un test interactif, un PDF ou une vidéo..."
                   className="w-full pl-9 pr-3 py-2.5 bg-zinc-900 border border-white/10 rounded-xl text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:ring-1 focus:ring-[#FE2C55]"
                 />
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              {(
-                [
-                  { id: 'all', label: 'Tout' },
-                  { id: 'educatif', label: 'Éducatif' },
-                  { id: 'divertissant', label: 'Loisirs' },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => onChangeInterestFilter(opt.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap ${
-                    interestFilter === opt.id
-                      ? 'bg-[#FE2C55] text-white'
-                      : 'bg-zinc-900 text-zinc-300 border border-white/10'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-              <button
-                type="button"
-                onClick={() => setSelectedCategory('all')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap ${
-                  selectedCategory === 'all'
-                    ? 'bg-white text-black'
-                    : 'bg-zinc-900 text-zinc-300 border border-white/10'
-                }`}
-              >
-                Toutes catégories
-              </button>
-              {ALL_CATEGORIES.map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => setSelectedCategory(cat)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap ${
-                    selectedCategory === cat
-                      ? 'bg-white text-black'
-                      : 'bg-zinc-900 text-zinc-300 border border-white/10'
-                  }`}
-                >
-                  {cat}
-                </button>
-              ))}
-            </div>
-
-            {resumeDevice && (
-              <div className="p-4 rounded-2xl bg-zinc-900 border border-white/10 flex flex-wrap items-center justify-between gap-3">
-                <div className="space-y-0.5">
-                  <p className="text-xs font-semibold text-[#25F4EE]">
-                    Reprise multi-appareils · {resumeDevice.deviceName}
-                  </p>
-                  <p className="text-sm font-medium text-white">
-                    {resumeDevice.lastVideoTitle}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleJumpToVideo(resumeDevice.lastVideoId, resumeDevice.lastPositionSec)}
-                  className="px-4 py-2 rounded-lg bg-white text-black text-xs font-semibold whitespace-nowrap"
-                >
-                  Reprendre (0:{String(resumeDevice.lastPositionSec).padStart(2, '0')})
-                </button>
-              </div>
-            )}
-
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              {discoverVideos.map(({ video }) => {
-                const copy = getLocalizedVideoCopy(video, displayLanguage);
-                return (
-                <button
-                  key={video.id}
-                  type="button"
-                  onClick={() => handleJumpToVideo(video.id, 0)}
-                  className="group relative aspect-[9/16] rounded-xl overflow-hidden bg-zinc-900 border border-white/10 text-left"
-                >
-                  {video.thumbnailUrl && (
-                    <img
-                      src={video.thumbnailUrl}
-                      alt={copy.title}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                    />
-                  )}
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-transparent" />
-                  <div className="absolute bottom-2.5 inset-x-2.5 space-y-1" dir={displayLanguage === 'ar' ? 'rtl' : 'ltr'}>
-                    <p className="text-xs font-semibold text-white line-clamp-2">
-                      {copy.title}
-                    </p>
-                    <div className="flex items-center justify-between text-[10px] text-zinc-300">
-                      <span>{toHandle(video.creatorName)}</span>
-                      <span className="tabular-nums flex items-center gap-0.5">
-                        <Play className="w-2.5 h-2.5 fill-white" />
-                        {video.viewsCount}
-                      </span>
-                    </div>
-                  </div>
-                </button>
-                );
-              })}
-            </div>
+            <DiscoverLearningHub
+              activeProfile={activeProfile}
+              discoverVideos={discoverVideos}
+              discoverQuery={discoverQuery}
+              onChangeDiscoverQuery={setDiscoverQuery}
+              interestFilter={interestFilter}
+              onChangeInterestFilter={onChangeInterestFilter}
+              selectedCategory={selectedCategory}
+              onChangeSelectedCategory={setSelectedCategory}
+              allCategories={ALL_CATEGORIES}
+              displayLanguage={displayLanguage}
+              resumeDevice={resumeDevice}
+              onJumpToVideo={handleJumpToVideo}
+              onRecordStudyActivity={onLogStudyActivity}
+            />
           </div>
         )}
 

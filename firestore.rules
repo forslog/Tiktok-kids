@@ -200,7 +200,7 @@ service cloud.firestore {
             && incoming().updatedAt == request.time
             && (
               incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'viewsCount', 'updatedAt']) ||
-              incoming().diff(existing()).affectedKeys().hasOnly(['moderationStatus', 'ageBracket', 'category', 'filterId', 'musicTrackId', 'overlayText', 'updatedAt'])
+              incoming().diff(existing()).affectedKeys().hasOnly(['moderationStatus', 'ageBracket', 'category', 'filterId', 'musicTrackId', 'overlayText', 'contentNature', 'isEducational', 'updatedAt'])
             )
           )
         );
