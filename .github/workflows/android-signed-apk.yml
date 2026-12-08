@@ -86,6 +86,7 @@ jobs:
           npm run typecheck
           npm run lint
           npm run test
+          npm run test:rules:emulator
           npm run build
 
       - name: Prepare Capacitor Android project

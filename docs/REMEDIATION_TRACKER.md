@@ -35,7 +35,7 @@ Règle : ne déclarer un chantier terminé qu'avec une preuve de code et, lorsqu
 | P0 | Temps d'écran | La lecture des événements du jour n'est plus plafonnée à 100 pour l'application des quotas ; toutefois les événements restent écrits par le client et peuvent être falsifiés. Déplacer la comptabilisation et l'application des quotas vers une autorité serveur, avec agrégats journaliers transactionnels. |
 | P1 | API Axum | Corrigé partiellement : loopback par défaut et CORS explicite. Les routes n'ont toujours pas d'authentification Firebase ; ne pas exposer publiquement avant contrôle d'accès et limitation de débit. |
 | P1 | Modération | Le filtre lexical ne constitue pas une modération fiable pour mineurs. Ajouter détection PII/contextuelle et un parcours de revue humaine. |
-| P1 | Règles Firestore | Ajouter tests automatisés via Emulator pour vérifier qu'un client enfant ne peut pas approuver du contenu, changer les limites, écrire des durées arbitraires ou accéder à une autre famille. |
+| P1 | Règles Firestore | Première suite Emulator ajoutée : propriétaire vérifié autorisé, autre UID refusé, non-auth refusé, identité enfant anonyme refusée tant que le modèle d'appartenance n'existe pas. Étendre les tests aux mutations sensibles et au futur membership. |
 | P1 | Résilience Cloud | Vérifier configuration du proxy de confiance et comportement du rate limiting derrière le proxy réellement utilisé en production. |
 | P2 | Performance | Mesurer les recalculs React, les abonnements Firestore, le coût des listes et le chargement vidéo sur appareils Android modestes. |
 
@@ -74,6 +74,14 @@ Règle : ne déclarer un chantier terminé qu'avec une preuve de code et, lorsqu
 - Android run **#44** — `48148431307`, commit `d596a82` : typecheck, ESLint Firestore, tests unitaires, build Vite/Capacitor, signature APK, checksum et publication GitHub Release réussis.
 - Rust run — `48147336556`, commit `e99b336` : rustfmt et 7 tests backend réussis.
 - APK le plus récent : `v1.0.0+44`, préversion, 8 899 741 octets. SHA-256 : `78e2309ed4c0bb9702dcdd27e01d3c400d4d7ee6660107bc748333ffd205ed6e` ; le fichier `.sha256` est publié comme second asset.
+
+### Tests d'intégration Firestore — première tranche
+
+- Ajout de `firebase.json` avec Firestore Emulator local sur le port 8080.
+- Ajout de `@firebase/rules-unit-testing` et `firebase-tools`, avec les scripts `test:rules` et `test:rules:emulator`.
+- Le workflow Android exécute maintenant la suite Emulator avant le build Vite/APK.
+- Cas couverts : lecture propriétaire, lecture/liste inter-famille, accès non authentifié et identité anonyme enfant sans membership.
+- Ces tests valident le modèle de sécurité actuel et rendent explicite le blocage du pairing distant ; ils ne prétendent pas encore autoriser un enfant.
 
 ### Correctifs de performance/pipeline
 
