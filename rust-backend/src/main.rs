@@ -46,11 +46,7 @@ async fn health_handler() -> Json<HealthResponse> {
 async fn resolve_video_handler(Json(payload): Json<ResolveVideoRequest>) -> impl IntoResponse {
     match resolve_video_metadata(&payload.url).await {
         Ok(meta) => (StatusCode::OK, Json::<ResolvedVideoMetadata>(meta)).into_response(),
-        Err(err) => (
-            StatusCode::BAD_REQUEST,
-            Json(ErrorResponse { error: err }),
-        )
-            .into_response(),
+        Err(err) => (StatusCode::BAD_REQUEST, Json(ErrorResponse { error: err })).into_response(),
     }
 }
 

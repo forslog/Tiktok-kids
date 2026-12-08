@@ -189,7 +189,8 @@ pub fn parse_video_platform_url(raw_url: &str) -> Option<ParsedPlatformVideo> {
                 .map(|s| sanitize_id(s))
                 .filter(|s| !s.is_empty())
                 .unwrap_or_else(|| "fb-video".to_string());
-            let encoded: String = url::form_urlencoded::byte_serialize(canonical_url.as_bytes()).collect();
+            let encoded: String =
+                url::form_urlencoded::byte_serialize(canonical_url.as_bytes()).collect();
             Some(ParsedPlatformVideo {
                 platform: PlatformId::Facebook,
                 video_id: id_candidate,
@@ -260,8 +261,8 @@ pub fn moderate_text(text: &str) -> ModerationDecision {
     static PHONE_RE: OnceLock<Regex> = OnceLock::new();
     static URL_RE: OnceLock<Regex> = OnceLock::new();
 
-    let email_re = EMAIL_RE
-        .get_or_init(|| Regex::new(r"(?i)[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}").unwrap());
+    let email_re =
+        EMAIL_RE.get_or_init(|| Regex::new(r"(?i)[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}").unwrap());
     let phone_re = PHONE_RE.get_or_init(|| Regex::new(r"(?:\+?\d[\s.-]?){8,14}").unwrap());
     if email_re.is_match(trimmed) || phone_re.is_match(trimmed) {
         return ModerationDecision {
@@ -274,8 +275,7 @@ pub fn moderate_text(text: &str) -> ModerationDecision {
         };
     }
 
-    let url_re =
-        URL_RE.get_or_init(|| Regex::new(r"(?i)(https?://|www\.|\.[a-z]{2,}/)").unwrap());
+    let url_re = URL_RE.get_or_init(|| Regex::new(r"(?i)(https?://|www\.|\.[a-z]{2,}/)").unwrap());
     if url_re.is_match(trimmed) {
         return ModerationDecision {
             allowed: false,
@@ -302,9 +302,7 @@ pub fn moderate_text(text: &str) -> ModerationDecision {
     if !hits.is_empty() {
         return ModerationDecision {
             allowed: false,
-            reason: Some(
-                "Contenu bloqué par la modération stricte moins de 18 ans.".to_string(),
-            ),
+            reason: Some("Contenu bloqué par la modération stricte moins de 18 ans.".to_string()),
             flagged_terms: hits,
         };
     }
@@ -362,10 +360,18 @@ pub async fn resolve_video_metadata(raw_url: &str) -> Result<ResolvedVideoMetada
                 if let Ok(resp) = client.get(&oembed_endpoint).send().await {
                     if resp.status().is_success() {
                         if let Ok(data) = resp.json::<OEmbedPayload>().await {
-                            if let Some(t) = data.title.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
+                            if let Some(t) = data
+                                .title
+                                .map(|s| s.trim().to_string())
+                                .filter(|s| !s.is_empty())
+                            {
                                 title = t.chars().take(140).collect();
                             }
-                            if let Some(a) = data.author_name.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
+                            if let Some(a) = data
+                                .author_name
+                                .map(|s| s.trim().to_string())
+                                .filter(|s| !s.is_empty())
+                            {
                                 creator_name = a.chars().take(60).collect();
                             }
                             if let Some(th) = data.thumbnail_url.filter(|s| s.starts_with("https://")) {
@@ -406,13 +412,17 @@ mod tests {
         assert_eq!(ig.platform, PlatformId::Instagram);
         assert_eq!(ig.video_id, "C8xYz123AbC");
 
-        let tt = parse_video_platform_url("https://www.tiktok.com/@educ/video/7345678901234567890").unwrap();
+        let tt = parse_video_platform_url("https://www.tiktok.com/@educ/video/7345678901234567890")
+            .unwrap();
         assert_eq!(tt.platform, PlatformId::Tiktok);
 
         let fb = parse_video_platform_url("https://www.facebook.com/watch/?v=123456789").unwrap();
         assert_eq!(fb.platform, PlatformId::Facebook);
 
-        let snap = parse_video_platform_url("https://www.snapchat.com/spotlight/W7_EDlXWTBiXAEEniNoMPwAAY").unwrap();
+        let snap = parse_video_platform_url(
+            "https://www.snapchat.com/spotlight/W7_EDlXWTBiXAEEniNoMPwAAY",
+        )
+        .unwrap();
         assert_eq!(snap.platform, PlatformId::Snapchat);
     }
 
