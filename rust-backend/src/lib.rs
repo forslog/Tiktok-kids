@@ -111,7 +111,11 @@ pub fn parse_video_platform_url(raw_url: &str) -> Option<ParsedPlatformVideo> {
     }
 
     let parsed = Url::parse(trimmed).ok()?;
-    if parsed.scheme() != "https" && parsed.scheme() != "http" {
+    if (parsed.scheme() != "https" && parsed.scheme() != "http")
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+        || parsed.port().is_some()
+    {
         return None;
     }
 
@@ -340,6 +344,7 @@ pub async fn resolve_video_metadata(raw_url: &str) -> Result<ResolvedVideoMetada
     if matches!(parsed.platform, PlatformId::Youtube | PlatformId::Tiktok) {
         if let Ok(client) = reqwest::Client::builder()
             .timeout(Duration::from_secs(4))
+            .redirect(reqwest::redirect::Policy::none())
             .build()
         {
             let oembed_endpoint = match parsed.platform {
@@ -403,6 +408,22 @@ pub async fn resolve_video_metadata(raw_url: &str) -> Result<ResolvedVideoMetada
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rejects_credentials_and_non_default_ports_in_platform_urls() {
+        assert!(parse_video_platform_url(
+            "https://user:password@www.youtube.com/watch?v=abc123"
+        )
+        .is_none());
+        assert!(parse_video_platform_url(
+            "https://www.tiktok.com:8443/@creator/video/123456"
+        )
+        .is_none());
+        assert!(parse_video_platform_url(
+            "https://www.youtube.com/watch?v=abc123"
+        )
+        .is_some());
+    }
 
     #[test]
     fn parses_all_five_platforms() {
