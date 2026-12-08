@@ -112,13 +112,10 @@ jobs:
       - name: Sign, align & checksum release APK
         id: sign
         env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEYSTORE_MASTER_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_MASTER_PASSWORD }}
           VERSION_NAME: ${{ steps.version.outputs.version_name }}
         run: |
-          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
+          if [ -z "$ANDROID_KEYSTORE_MASTER_PASSWORD" ] || [ ! -f "signing/release.keystore.p12.enc" ]; then
             echo "::warning::Secrets de signature absents. Génération d'un APK DEBUG signé automatiquement par Android/Gradle. Il est installable pour les tests, mais ne peut pas remplacer une version RELEASE déjà installée."
             DEBUG_APK="android/app/build/outputs/apk/debug/app-debug.apk"
             if [ ! -f "$DEBUG_APK" ]; then
@@ -140,7 +137,10 @@ jobs:
             UNSIGNED_APK=$(find android/app/build/outputs/apk/release -name "*.apk" | head -n 1)
           fi
 
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > release.keystore
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 \
+            -in signing/release.keystore.p12.enc \
+            -out release.keystore.p12 \
+            -pass env:ANDROID_KEYSTORE_MASTER_PASSWORD
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           BUILD_TOOLS_DIR=$(find "$SDK_ROOT/build-tools" -maxdepth 1 -mindepth 1 | sort -V | tail -n 1)
 
@@ -149,9 +149,9 @@ jobs:
 
           "$BUILD_TOOLS_DIR/apksigner" sign \
             --ks release.keystore \
-            --ks-pass "env:ANDROID_KEYSTORE_PASSWORD" \
-            --ks-key-alias "$ANDROID_KEY_ALIAS" \
-            --key-pass "env:ANDROID_KEY_PASSWORD" \
+            --ks-pass "env:ANDROID_KEYSTORE_MASTER_PASSWORD" \
+            --ks-key-alias "kidtok-upload" \
+            --key-pass "env:ANDROID_KEYSTORE_MASTER_PASSWORD" \
             --out "$OUT_APK" \
             "kidtok-aligned.apk"
 
@@ -164,7 +164,7 @@ jobs:
 
       - name: Cleanup temporary keystore
         if: always()
-        run: rm -f release.keystore kidtok-aligned.apk
+        run: rm -f release.keystore release.keystore.p12 kidtok-aligned.apk
 
       - name: Upload signed APK artifact & SHA-256
         uses: actions/upload-artifact@v4
