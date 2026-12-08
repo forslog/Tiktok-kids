@@ -159,17 +159,20 @@ export const AdminImportView: React.FC<AdminImportViewProps> = ({
     setImportSuccess(null);
 
     try {
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (auth.currentUser) {
-        try {
-          const idToken = await auth.currentUser.getIdToken();
-          if (idToken) {
-            headers.Authorization = `Bearer ${idToken}`;
-          }
-        } catch {
-          // Proceed without Bearer token if token refresh fails
-        }
+      const currentUser = auth.currentUser;
+      if (!currentUser) {
+        setResolveError('Connectez-vous avec le compte parent pour importer une vidéo.');
+        setPreview(null);
+        return;
       }
+      const idToken = await currentUser.getIdToken();
+      if (!idToken) {
+        throw new Error('Firebase ID token unavailable');
+      }
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      };
       const response = await fetch('/api/resolve-video', {
         method: 'POST',
         headers,

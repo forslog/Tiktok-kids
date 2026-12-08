@@ -233,10 +233,20 @@ async function startServer() {
 
   app.post('/api/resolve-video', async (req, res) => {
     const clientIp = resolveClientIp(req);
+    if (isRateLimited(`resolve-ip:${clientIp}`, 30, 60 * 1000)) {
+      return res.status(429).json({
+        error: 'Trop de tentatives depuis cette adresse. Réessayez dans une minute.',
+      });
+    }
+
     const verified = await verifyFirebaseBearerToken(req.headers.authorization);
-    const limitKey = verified ? `resolve:${verified.uid}` : `resolve-ip:${clientIp}`;
-    const maxPerMinute = verified ? 40 : 20;
-    if (isRateLimited(limitKey, maxPerMinute, 60 * 1000)) {
+    if (!verified) {
+      return res.status(401).json({
+        error: 'Authentification parent requise pour importer une vidéo.',
+      });
+    }
+
+    if (isRateLimited(`resolve:${verified.uid}`, 40, 60 * 1000)) {
       return res.status(429).json({
         error: 'Limite de requêtes atteinte. Patientez quelques secondes avant d’importer une nouvelle vidéo.',
       });
