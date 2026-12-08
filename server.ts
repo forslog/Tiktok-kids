@@ -5,6 +5,7 @@ import { fileURLToPath } from 'url';
 import 'dotenv/config';
 import express from 'express';
 import { resolveClientIp } from './src/utils/requestIp';
+import { resolveServerPort } from './src/utils/serverConfig';
 import { createServer as createViteServer } from 'vite';
 import { generateMultilingualVideoMetadata } from './server-ai.ts';
 import { extractSupportedUrlFromText } from './src/utils/localization.ts';
@@ -120,7 +121,7 @@ async function startServer() {
       ? configuredProxyHops
       : 0,
   );
-  const port = 3000;
+  const port = resolveServerPort(process.env.PORT);
 
   app.use(express.json({ limit: '64kb' }));
 
