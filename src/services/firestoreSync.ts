@@ -236,6 +236,7 @@ export interface FamilySnapshotCallbacks {
   onVideos: (videos: VideoItem[]) => void;
   onComments: (comments: CommentItem[]) => void;
   onLogs: (logs: ActivityLogItem[]) => void;
+  onTodayWatchLogs: (logs: ActivityLogItem[]) => void;
   onDevices: (devices: ConnectedDevice[]) => void;
 }
 
@@ -378,6 +379,60 @@ export function subscribeFamilySpace(
   );
 
   const logsPath = `families/${familyId}/activityLogs`;
+  let unsubDailyWatchLogs = () => {};
+  let dailyWatchLogsRefreshTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const subscribeDailyWatchLogs = () => {
+    const dayStart = new Date();
+    dayStart.setHours(0, 0, 0, 0);
+    unsubDailyWatchLogs = onSnapshot(
+      query(
+        collection(db, logsPath),
+        where('ownerId', '==', familyId),
+        where('createdAt', '>=', Timestamp.fromDate(dayStart)),
+        orderBy('createdAt', 'desc'),
+      ),
+      (snap) => {
+        const list: ActivityLogItem[] = snap.docs.map((docSnap) => {
+          const d = docSnap.data();
+          return {
+            id: docSnap.id,
+            profileId: String(d.profileId || ''),
+            profileName: String(d.profileName || ''),
+            videoId: String(d.videoId || ''),
+            videoTitle: String(d.videoTitle || ''),
+            category: d.category || 'Sciences',
+            deviceName: String(d.deviceName || ''),
+            watchedSeconds: Number(d.watchedSeconds || 0),
+            completed: Boolean(d.completed),
+            action: d.action || 'watch',
+            details: d.details ? String(d.details) : undefined,
+            createdAtMs: toMillis(d.createdAt),
+          };
+        });
+        callbacks.onTodayWatchLogs(list.filter((log) => log.action === 'watch'));
+      },
+      (error) => handleFirestoreError(error, OperationType.LIST, logsPath),
+    );
+  };
+
+  const scheduleDailyWatchLogRefresh = () => {
+    const now = new Date();
+    const nextMidnight = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate() + 1,
+    );
+    dailyWatchLogsRefreshTimer = setTimeout(() => {
+      unsubDailyWatchLogs();
+      subscribeDailyWatchLogs();
+      scheduleDailyWatchLogRefresh();
+    }, Math.max(1, nextMidnight.getTime() - now.getTime() + 100));
+  };
+
+  subscribeDailyWatchLogs();
+  scheduleDailyWatchLogRefresh();
+
   const unsubLogs = onSnapshot(
     query(
       collection(db, logsPath),
@@ -439,6 +494,10 @@ export function subscribeFamilySpace(
     unsubVideos();
     unsubComments();
     unsubLogs();
+    unsubDailyWatchLogs();
+    if (dailyWatchLogsRefreshTimer !== undefined) {
+      clearTimeout(dailyWatchLogsRefreshTimer);
+    }
     unsubDevices();
   };
 }

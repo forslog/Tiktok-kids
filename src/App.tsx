@@ -177,6 +177,9 @@ function AppContent() {
   const [videos, setVideos] = useState<VideoItem[]>(initial.videos);
   const [comments, setComments] = useState<CommentItem[]>(initial.comments);
   const [activityLogs, setActivityLogs] = useState<ActivityLogItem[]>(initial.activityLogs);
+  const [dailyWatchLogs, setDailyWatchLogs] = useState<ActivityLogItem[]>(
+    initial.activityLogs.filter((log) => log.action === 'watch'),
+  );
   const [devices, setDevices] = useState<ConnectedDevice[]>(initial.devices);
   const [likedVideoIds, setLikedVideoIds] = useState<string[]>(initial.likedVideoIds);
   const [savedVideoIds, setSavedVideoIds] = useState<string[]>(initial.savedVideoIds);
@@ -288,6 +291,7 @@ function AppContent() {
         onVideos: (cloudVideos) => setVideos(cloudVideos),
         onComments: (cloudComments) => setComments(cloudComments),
         onLogs: (cloudLogs) => setActivityLogs(cloudLogs),
+        onTodayWatchLogs: (cloudLogs) => setDailyWatchLogs(cloudLogs),
         onDevices: (cloudDevices) => setDevices(cloudDevices),
       });
     }
@@ -317,6 +321,9 @@ function AppContent() {
   const appendLog = useCallback(
     (log: ActivityLogItem) => {
       setActivityLogs((prev) => [log, ...prev]);
+      if (log.action === 'watch') {
+        setDailyWatchLogs((prev) => [log, ...prev.filter((entry) => entry.id !== log.id)]);
+      }
       if (firebaseUser) {
         void createActivityLogDoc(firebaseUser.uid, log);
       }
@@ -898,6 +905,7 @@ function AppContent() {
           comments={comments}
           devices={devices}
           activityLogs={activityLogs}
+          dailyWatchLogs={dailyWatchLogs}
           likedVideoIds={likedVideoIds}
           savedVideoIds={savedVideoIds}
           followedCreators={followedCreators}

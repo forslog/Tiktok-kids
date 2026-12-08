@@ -114,3 +114,18 @@ test('returns 0 theme limit when category is disallowed and formats compact dura
   assert.equal(formatDurationCompact(95), '1 min 35 s');
   assert.equal(formatDurationCompact(120), '2 min');
 });
+
+test('counts every current-day watch event even when there are more than 100 logs', () => {
+  const logs = Array.from({ length: 150 }, (_, index) =>
+    makeWatchLog('Sciences', 60, NOW - index * 1000),
+  );
+  const profile: FamilyProfile = {
+    ...baseChild,
+    dailyLimitMinutes: 480,
+    themeLimitsMinutes: { Sciences: 480, Cuisine: 5 },
+  };
+  const status = computeScreenTimeStatus(profile, logs, NOW);
+
+  assert.equal(status.totalWatchedSeconds, 150 * 60);
+  assert.equal(status.totalWatchedMinutes, 150);
+});

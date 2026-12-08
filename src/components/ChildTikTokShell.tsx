@@ -68,6 +68,7 @@ interface ChildTikTokShellProps {
   comments: CommentItem[];
   devices: ConnectedDevice[];
   activityLogs: ActivityLogItem[];
+  dailyWatchLogs: ActivityLogItem[];
   likedVideoIds: string[];
   savedVideoIds: string[];
   followedCreators: string[];
@@ -130,6 +131,7 @@ export const ChildTikTokShell: React.FC<ChildTikTokShellProps> = ({
   comments,
   devices,
   activityLogs,
+  dailyWatchLogs,
   likedVideoIds,
   savedVideoIds,
   followedCreators,
@@ -181,11 +183,11 @@ export const ChildTikTokShell: React.FC<ChildTikTokShellProps> = ({
     () =>
       computeScreenTimeStatus(
         activeProfile,
-        activityLogs,
+        dailyWatchLogs,
         Date.now(),
         liveExtraByCategory,
       ),
-    [activeProfile, activityLogs, liveExtraByCategory],
+    [activeProfile, dailyWatchLogs, liveExtraByCategory],
   );
 
   const flushPendingWatchLog = (video: VideoItem | null, completed = false) => {
