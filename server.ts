@@ -4,6 +4,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import 'dotenv/config';
 import express from 'express';
+import { resolveClientIp } from './src/utils/requestIp';
 import { createServer as createViteServer } from 'vite';
 import { generateMultilingualVideoMetadata } from './server-ai.ts';
 import { extractSupportedUrlFromText } from './src/utils/localization.ts';
@@ -48,14 +49,6 @@ function pruneExpiredChallenges(nowMs: number = Date.now()): void {
       recoveryChallenges.delete(uid);
     }
   }
-}
-
-function getClientIp(req: express.Request): string {
-  const fwd = req.headers['x-forwarded-for'];
-  if (typeof fwd === 'string' && fwd.trim()) {
-    return fwd.split(',')[0].trim();
-  }
-  return req.ip || req.socket.remoteAddress || 'unknown';
 }
 
 function readFirebaseApiKey(): string {
@@ -120,6 +113,13 @@ function extractMetaContent(html: string, key: string): string {
 
 async function startServer() {
   const app = express();
+  const configuredProxyHops = Number(process.env.TRUST_PROXY_HOPS ?? 0);
+  app.set(
+    'trust proxy',
+    Number.isSafeInteger(configuredProxyHops) && configuredProxyHops >= 0
+      ? configuredProxyHops
+      : 0,
+  );
   const port = 3000;
 
   app.use(express.json({ limit: '64kb' }));
@@ -129,7 +129,7 @@ async function startServer() {
   });
 
   app.post('/api/parent/pin-recovery/request', async (req, res) => {
-    const clientIp = getClientIp(req);
+    const clientIp = resolveClientIp(req);
     if (isRateLimited(`pin-req:${clientIp}`, 5, 10 * 60 * 1000)) {
       return res.status(429).json({
         error: 'Trop de demandes de code de récupération. Réessayez dans quelques minutes.',
@@ -193,7 +193,7 @@ async function startServer() {
   });
 
   app.post('/api/parent/pin-recovery/verify', async (req, res) => {
-    const clientIp = getClientIp(req);
+    const clientIp = resolveClientIp(req);
     if (isRateLimited(`pin-verify:${clientIp}`, 12, 10 * 60 * 1000)) {
       return res.status(429).json({ error: 'Trop de tentatives de vérification.' });
     }
@@ -226,7 +226,7 @@ async function startServer() {
   });
 
   app.post('/api/resolve-video', async (req, res) => {
-    const clientIp = getClientIp(req);
+    const clientIp = resolveClientIp(req);
     const verified = await verifyFirebaseBearerToken(req.headers.authorization);
     const limitKey = verified ? `resolve:${verified.uid}` : `resolve-ip:${clientIp}`;
     const maxPerMinute = verified ? 40 : 20;
