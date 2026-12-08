@@ -71,13 +71,14 @@ Règle : ne déclarer un chantier terminé qu'avec une preuve de code et, lorsqu
 
 - Android run **#42** — `48147462944`, commit `fa8c8d4` : typecheck, ESLint Firestore, 48 tests, Vite, APK signé, checksum et GitHub Release réussis.
 - Android run **#43** — `48147777853`, commit `fced31b` : typecheck, ESLint Firestore, 49 tests, Vite, APK signé, checksum et GitHub Release réussis.
-- Rust run — `48147336556`, commit `e99b336` : rustfmt et tests backend réussis.
-- APK le plus récent : `v1.0.0+43`, préversion, 8 899 741 octets. Le SHA-256 est publié comme second asset de la release.
+- Android run **#44** — `48148431307`, commit `d596a82` : typecheck, ESLint Firestore, tests unitaires, build Vite/Capacitor, signature APK, checksum et publication GitHub Release réussis.
+- Rust run — `48147336556`, commit `e99b336` : rustfmt et 7 tests backend réussis.
+- APK le plus récent : `v1.0.0+44`, préversion, 8 899 741 octets. SHA-256 : `78e2309ed4c0bb9702dcdd27e01d3c400d4d7ee6660107bc748333ffd205ed6e` ; le fichier `.sha256` est publié comme second asset.
 
 ### Correctifs de performance/pipeline
 
 - Le contrôle du temps d'écran utilise un flux Firestore complet des événements de visionnage de la journée, renouvelé à minuit ; le flux historique/recommandation reste borné à 100.
 - Test de non-régression : 150 événements d'une minute sont intégralement comptabilisés.
-- Les commandes npm distinguent désormais `typecheck`, `lint` (ESLint Firestore), `test` et `build`.
+- Les commandes npm distinguent désormais `typecheck`, `lint` (ESLint Firestore), `test` et `build`. Le run Android #44 valide aussi les filtres de chemins documentaires et l'annulation des builds concurrents.
 - Le workflow Android annule les builds concurrents d'une même référence et ignore les modifications purement documentaires pour éviter des builds APK inutiles.
 - Les QR générés ne contiennent plus le `profileId` dans l'URL. Les anciens QR restent analysés, mais le paramètre profil n'est jamais une autorité.
