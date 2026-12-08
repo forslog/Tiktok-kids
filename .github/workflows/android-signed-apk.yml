@@ -137,10 +137,13 @@ jobs:
             UNSIGNED_APK=$(find android/app/build/outputs/apk/release -name "*.apk" | head -n 1)
           fi
 
+          (cd signing && sha256sum -c release.keystore.p12.enc.sha256)
           openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 \
             -in signing/release.keystore.p12.enc \
             -out release.keystore.p12 \
             -pass env:ANDROID_KEYSTORE_MASTER_PASSWORD
+          keytool -list -keystore release.keystore.p12 -storetype PKCS12 \
+            -storepass:env ANDROID_KEYSTORE_MASTER_PASSWORD -alias kidtok-upload
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           BUILD_TOOLS_DIR=$(find "$SDK_ROOT/build-tools" -maxdepth 1 -mindepth 1 | sort -V | tail -n 1)
 
