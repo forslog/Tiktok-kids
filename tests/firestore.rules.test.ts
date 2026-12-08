@@ -12,7 +12,9 @@ import {
   doc,
   getDoc,
   getDocs,
+  query,
   setDoc,
+  where,
 } from 'firebase/firestore';
 
 const projectId = 'demo-kidtok';
@@ -66,7 +68,9 @@ test('verified family owner can read its family and child profile', async () => 
 
   await assertSucceeds(getDoc(doc(db, 'families/owner-uid')));
   await assertSucceeds(getDoc(doc(db, 'families/owner-uid/profiles/child-profile')));
-  await assertSucceeds(getDocs(collection(db, 'families/owner-uid/profiles')));
+  await assertSucceeds(
+    getDocs(query(collection(db, 'families/owner-uid/profiles'), where('ownerId', '==', 'owner-uid'))),
+  );
 });
 
 test('another verified account cannot read or enumerate a family', async () => {
