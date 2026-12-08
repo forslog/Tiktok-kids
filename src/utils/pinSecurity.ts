@@ -60,7 +60,7 @@ async function hashLegacyPin(pin: string): Promise<string> {
 }
 
 export function isValidPinFormat(pin: string): boolean {
-  return /^\\d{4,6}$/.test(pin.trim());
+  return /^\d{4,6}$/.test(pin.trim());
 }
 
 export function isLegacyPinHash(storedHash: string): boolean {

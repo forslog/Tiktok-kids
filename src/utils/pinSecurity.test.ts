@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import {
   hashParentalPin,
   isLegacyPinHash,
+  isValidPinFormat,
   verifyParentalPin,
 } from './pinSecurity';
 
@@ -11,7 +12,7 @@ test('new PIN hashes use independent random salts', async () => {
   const first = await hashParentalPin('4829');
   const second = await hashParentalPin('4829');
 
-  assert.match(first, /^pbkdf2-sha256\\$310000\\$[0-9a-f]{32}\\$[0-9a-f]{64}$/);
+  assert.match(first, /^pbkdf2-sha256\$310000\$[0-9a-f]{32}\$[0-9a-f]{64}$/);
   assert.notEqual(first, second);
   assert.equal(isLegacyPinHash(first), false);
 });
@@ -40,4 +41,12 @@ test('historical plaintext PINs verify once and are classified for migration', a
 test('empty PIN values never verify or create a hash', async () => {
   assert.equal(await hashParentalPin(''), '');
   assert.equal(await verifyParentalPin('', '4829'), false);
+});
+
+test('PIN format accepts only four to six decimal digits', () => {
+  assert.equal(isValidPinFormat('1234'), true);
+  assert.equal(isValidPinFormat('123456'), true);
+  assert.equal(isValidPinFormat('123'), false);
+  assert.equal(isValidPinFormat('1234567'), false);
+  assert.equal(isValidPinFormat('12a4'), false);
 });
