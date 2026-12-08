@@ -6,6 +6,10 @@ on:
       - main
     tags:
       - 'v*.*.*'
+    paths-ignore:
+      - 'README.md'
+      - '*.md'
+      - 'docs/**'
   workflow_dispatch:
     inputs:
       version_name:
@@ -19,6 +23,10 @@ on:
 
 permissions:
   contents: write
+
+concurrency:
+  group: kidtok-android-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-signed-apk:

@@ -32,7 +32,7 @@ Règle : ne déclarer un chantier terminé qu'avec une preuve de code et, lorsqu
 |---|---|---|
 | P0 | Liaison d'appareils | Le QR actuel est une sélection de profil locale, pas une association d'identité sécurisée multi-appareils. Remplacer par un jeton aléatoire à usage unique, validé côté serveur, avec expiration et révocation. |
 | P0 | Autorisations parent/enfant | Firestore identifie actuellement le propriétaire par UID ; les rôles parent/enfant sont des données applicatives. Introduire des identités/claims ou des sessions appareil contrôlées côté serveur avant de prétendre à une séparation de privilèges. |
-| P0 | Temps d'écran | Le calcul dépend des journaux clients et d'une lecture limitée à 100 entrées. Déplacer la comptabilisation et l'application des quotas vers une autorité serveur, avec agrégats journaliers transactionnels. |
+| P0 | Temps d'écran | La lecture des événements du jour n'est plus plafonnée à 100 pour l'application des quotas ; toutefois les événements restent écrits par le client et peuvent être falsifiés. Déplacer la comptabilisation et l'application des quotas vers une autorité serveur, avec agrégats journaliers transactionnels. |
 | P1 | API Axum | Le serveur autonome écoute sur toutes les interfaces et utilise CORS permissif ; ses routes resolve/moderate n'ont pas d'authentification. Ne pas exposer ce service publiquement avant contrôle d'accès, CORS explicite, limitation de débit et décision de déploiement. |
 | P1 | Modération | Le filtre lexical ne constitue pas une modération fiable pour mineurs. Ajouter détection PII/contextuelle et un parcours de revue humaine. |
 | P1 | Règles Firestore | Ajouter tests automatisés via Emulator pour vérifier qu'un client enfant ne peut pas approuver du contenu, changer les limites, écrire des durées arbitraires ou accéder à une autre famille. |
@@ -66,3 +66,18 @@ Règle : ne déclarer un chantier terminé qu'avec une preuve de code et, lorsqu
 - API Rust distante : pas d'authentification Firebase dans Axum. L'exposition Internet reste interdite ; CORS n'est pas un mécanisme d'authentification.
 - Modération mineurs : les règles lexicales ne remplacent pas une modération contextuelle et une gestion de signalements/revue humaine.
 - Rate limiting Node : le compteur reste en mémoire par instance ; il ne résiste pas à la montée en charge multi-instance. Utiliser une limite partagée (Redis/Cloud Armor ou équivalent) avant un déploiement à grande échelle.
+
+### Validation du lot du 8 décembre — état final
+
+- Android run **#42** — `48147462944`, commit `fa8c8d4` : typecheck, ESLint Firestore, 48 tests, Vite, APK signé, checksum et GitHub Release réussis.
+- Android run **#43** — `48147777853`, commit `fced31b` : typecheck, ESLint Firestore, 49 tests, Vite, APK signé, checksum et GitHub Release réussis.
+- Rust run — `48147336556`, commit `e99b336` : rustfmt et tests backend réussis.
+- APK le plus récent : `v1.0.0+43`, préversion, 8 899 741 octets. Le SHA-256 est publié comme second asset de la release.
+
+### Correctifs de performance/pipeline
+
+- Le contrôle du temps d'écran utilise un flux Firestore complet des événements de visionnage de la journée, renouvelé à minuit ; le flux historique/recommandation reste borné à 100.
+- Test de non-régression : 150 événements d'une minute sont intégralement comptabilisés.
+- Les commandes npm distinguent désormais `typecheck`, `lint` (ESLint Firestore), `test` et `build`.
+- Le workflow Android annule les builds concurrents d'une même référence et ignore les modifications purement documentaires pour éviter des builds APK inutiles.
+- Les QR générés ne contiennent plus le `profileId` dans l'URL. Les anciens QR restent analysés, mais le paramètre profil n'est jamais une autorité.

@@ -16,7 +16,7 @@ test('buildPairingSession generates valid QR URL and 15-min expiry', () => {
   );
   assert.match(session.code, /^LUMI-\d{4}$/);
   assert.ok(session.qrUrl.includes(`pair=${session.code}`));
-  assert.ok(session.qrUrl.includes('profile=child-leo'));
+  assert.ok(!session.qrUrl.includes('profile='));
   assert.equal(session.expiresAtMs - session.createdAtMs, 15 * 60 * 1000);
 });
 

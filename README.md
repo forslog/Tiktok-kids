@@ -19,7 +19,7 @@ KidTok est une application vidéo courte conçue pour les familles et les mineur
 - **Modification ou suppression du code PIN via récupération par e-mail** :
   - Code OTP à 6 chiffres envoyé par e-mail via `/api/parent/pin-recovery/request` (avec `RESEND_API_KEY` et vérification du jeton Firebase).
   - Ré-authentification directe du compte Google vérifié (`reauthenticateWithPopup`) pour changer ou supprimer le PIN en toute sécurité.
-- **Contrôle parental & sélection de profil par QR local** : sélection des vidéos autorisées, mode liste blanche stricte, tranches d’âge (`6-9`, `10-13`, `14-17`), limite quotidienne et heure de pause du soir. Attention : le QR actuel ne crée pas encore une identité enfant distante ni une autorisation Firestore sur un nouvel appareil ; l’interface l’indique explicitement.
+- **Contrôle parental & sélection de profil par QR local** : sélection des vidéos autorisées, mode liste blanche stricte, tranches d’âge (`6-9`, `10-13`, `14-17`), limite quotidienne et heure de pause du soir. Le QR actuel valide uniquement une session locale ; il ne crée pas encore une identité enfant distante ni une autorisation Firestore sur un nouvel appareil.
 - **Rapports d’activité détaillés** : temps de visionnage, répartition par catégorie, appareils synchronisés et journal de modération.
 
 ### 3. Publication par collage de lien & Génération multilingue automatique

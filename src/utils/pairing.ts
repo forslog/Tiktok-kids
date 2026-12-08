@@ -13,7 +13,7 @@ export function buildPairingSession(
 ): PairingSession {
   const code = generatePairingCode(now);
   const cleanOrigin = origin.replace(/\/+$/, '');
-  const qrUrl = `${cleanOrigin}/?pair=${encodeURIComponent(code)}&profile=${encodeURIComponent(profileId)}`;
+  const qrUrl = `${cleanOrigin}/?pair=${encodeURIComponent(code)}`;
   return {
     code,
     profileId,
