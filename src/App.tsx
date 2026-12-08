@@ -61,6 +61,7 @@ import { isSupportedLanguage } from './utils/localization';
 import { buildPairingSession, parsePairingInput } from './utils/pairing';
 import {
   hashParentalPin,
+  isLegacyPinHash,
   PinStatus,
   resolveEffectivePinStatus,
   verifyParentalPin,
