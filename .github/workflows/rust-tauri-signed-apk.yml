@@ -36,7 +36,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: 'npm'
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
@@ -77,7 +76,11 @@ jobs:
         env:
           VERSION_NAME: ${{ steps.version.outputs.version_name }}
         run: |
-          npm ci
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install --no-audit --no-fund
+          fi
           npm run build
           node -e '
             const fs = require("fs");
@@ -112,8 +115,8 @@ jobs:
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > release.keystore
           BUILD_TOOLS_DIR=$(find "$ANDROID_SDK_ROOT/build-tools" -maxdepth 1 -mindepth 1 | sort -V | tail -n 1)
 
-          "$BUILD_TOOLS_DIR/zipalign" -v -p 4 "$RAW_APK" "lumiclip-tauri-aligned.apk"
-          OUT_APK="lumiclip-rust-v${VERSION_NAME}-${GITHUB_RUN_NUMBER}-signed.apk"
+          "$BUILD_TOOLS_DIR/zipalign" -v -p 4 "$RAW_APK" "kidtok-tauri-aligned.apk"
+          OUT_APK="kidtok-rust-v${VERSION_NAME}-${GITHUB_RUN_NUMBER}-signed.apk"
 
           "$BUILD_TOOLS_DIR/apksigner" sign \
             --ks release.keystore \
@@ -121,7 +124,7 @@ jobs:
             --ks-key-alias "$ANDROID_KEY_ALIAS" \
             --key-pass "env:ANDROID_KEY_PASSWORD" \
             --out "$OUT_APK" \
-            "lumiclip-tauri-aligned.apk"
+            "kidtok-tauri-aligned.apk"
 
           "$BUILD_TOOLS_DIR/apksigner" verify --verbose "$OUT_APK"
           sha256sum "$OUT_APK" > "${OUT_APK}.sha256"
@@ -131,12 +134,12 @@ jobs:
 
       - name: Cleanup temporary keystore
         if: always()
-        run: rm -f release.keystore lumiclip-tauri-aligned.apk
+        run: rm -f release.keystore kidtok-tauri-aligned.apk
 
       - name: Upload Rust/Tauri Signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: lumiclip-rust-v${{ steps.version.outputs.version_name }}-apk
+          name: kidtok-rust-v${{ steps.version.outputs.version_name }}-apk
           path: |
             ${{ steps.sign.outputs.apk_path }}
             ${{ steps.sign.outputs.sha_path }}

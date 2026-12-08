@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "LumiClip",
+  "productName": "KidTok",
   "version": "1.0.0",
   "identifier": "app.lumiclip.family",
   "build": {
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "LumiClip",
+        "title": "KidTok",
         "width": 1280,
         "height": 840
       }
