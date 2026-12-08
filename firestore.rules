@@ -1,0 +1,247 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isFamilyOwner(familyId) {
+      return isVerifiedUser() && request.auth.uid == familyId;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'samuel69tr00@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidFamilySpace(data) {
+      return data.keys().hasAll(['ownerId', 'familyName', 'parentalPinHash', 'strictWhitelistMode', 'activeProfileId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'familyName', 'parentalPinHash', 'strictWhitelistMode', 'activeProfileId', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.familyName is string && data.familyName.size() >= 1 && data.familyName.size() <= 80
+        && data.parentalPinHash is string && data.parentalPinHash.size() >= 4 && data.parentalPinHash.size() <= 128
+        && data.strictWhitelistMode is bool
+        && isValidId(data.activeProfileId) && data.activeProfileId.size() <= 64
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProfile(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'role', 'ageBracket', 'allowedCategories', 'dailyLimitMinutes', 'bedtimeHour', 'avatarColor', 'approvedVideoIds', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'role', 'ageBracket', 'allowedCategories', 'dailyLimitMinutes', 'bedtimeHour', 'avatarColor', 'approvedVideoIds', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 50
+        && data.role in ['parent', 'child']
+        && data.ageBracket in ['6-9', '10-13', '14-17', '18+']
+        && data.allowedCategories is list && data.allowedCategories.size() <= 10
+        && (data.allowedCategories.size() == 0 || data.allowedCategories[0] is string)
+        && data.dailyLimitMinutes is number && data.dailyLimitMinutes >= 5 && data.dailyLimitMinutes <= 480
+        && data.bedtimeHour is string && data.bedtimeHour.size() >= 4 && data.bedtimeHour.size() <= 10
+        && data.avatarColor is string && data.avatarColor.size() >= 4 && data.avatarColor.size() <= 20
+        && data.approvedVideoIds is list && data.approvedVideoIds.size() <= 100
+        && (data.approvedVideoIds.size() == 0 || data.approvedVideoIds[0] is string)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVideo(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'creatorName', 'platform', 'sourceUrl', 'embedUrl', 'thumbnailUrl', 'category', 'ageBracket', 'durationSec', 'filterId', 'musicTrackId', 'overlayText', 'moderationStatus', 'likesCount', 'viewsCount', 'isEducational', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'creatorName', 'platform', 'sourceUrl', 'embedUrl', 'thumbnailUrl', 'category', 'ageBracket', 'durationSec', 'filterId', 'musicTrackId', 'overlayText', 'moderationStatus', 'likesCount', 'viewsCount', 'isEducational', 'contentNature', 'sceneTheme', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.creatorName is string && data.creatorName.size() >= 1 && data.creatorName.size() <= 60
+        && data.platform in ['lumiclip', 'youtube', 'tiktok', 'instagram', 'facebook', 'snapchat']
+        && data.sourceUrl is string && data.sourceUrl.size() <= 500
+        && data.embedUrl is string && data.embedUrl.size() <= 500
+        && data.thumbnailUrl is string && data.thumbnailUrl.size() <= 500
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 40
+        && data.ageBracket in ['6-9', '10-13', '14-17']
+        && data.durationSec is number && data.durationSec >= 3 && data.durationSec <= 600
+        && data.filterId is string && data.filterId.size() >= 1 && data.filterId.size() <= 30
+        && data.musicTrackId is string && data.musicTrackId.size() >= 1 && data.musicTrackId.size() <= 40
+        && data.overlayText is string && data.overlayText.size() <= 100
+        && data.moderationStatus in ['approved', 'pending', 'blocked']
+        && data.likesCount is number && data.likesCount >= 0
+        && data.viewsCount is number && data.viewsCount >= 0
+        && data.isEducational is bool
+        && (!('contentNature' in data) || data.contentNature in ['educatif', 'divertissant', 'mixte'])
+        && (!('sceneTheme' in data) || (data.sceneTheme is string && data.sceneTheme.size() <= 30))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidComment(data) {
+      return data.keys().hasAll(['ownerId', 'videoId', 'authorProfileId', 'authorName', 'text', 'moderationStatus', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'videoId', 'authorProfileId', 'authorName', 'text', 'moderationStatus', 'createdAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.videoId) && data.videoId.size() <= 64
+        && isValidId(data.authorProfileId) && data.authorProfileId.size() <= 64
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 50
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 240
+        && data.moderationStatus in ['approved', 'blocked']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidActivityLog(data) {
+      return data.keys().hasAll(['ownerId', 'profileId', 'profileName', 'videoId', 'videoTitle', 'category', 'deviceName', 'watchedSeconds', 'completed', 'action', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'profileId', 'profileName', 'videoId', 'videoTitle', 'category', 'deviceName', 'watchedSeconds', 'completed', 'action', 'details', 'createdAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.profileId) && data.profileId.size() <= 64
+        && data.profileName is string && data.profileName.size() >= 1 && data.profileName.size() <= 50
+        && isValidId(data.videoId) && data.videoId.size() <= 64
+        && data.videoTitle is string && data.videoTitle.size() >= 1 && data.videoTitle.size() <= 140
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 40
+        && data.deviceName is string && data.deviceName.size() >= 1 && data.deviceName.size() <= 60
+        && data.watchedSeconds is number && data.watchedSeconds >= 0 && data.watchedSeconds <= 36000
+        && data.completed is bool
+        && data.action in ['watch', 'like', 'comment', 'report', 'moderation']
+        && (!('details' in data) || (data.details is string && data.details.size() <= 240))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidDevice(data) {
+      return data.keys().hasAll(['ownerId', 'deviceName', 'deviceType', 'lastVideoId', 'lastVideoTitle', 'lastPositionSec', 'lastActiveAt'])
+        && data.keys().hasOnly(['ownerId', 'deviceName', 'deviceType', 'lastVideoId', 'lastVideoTitle', 'lastPositionSec', 'lastActiveAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.deviceName is string && data.deviceName.size() >= 1 && data.deviceName.size() <= 60
+        && data.deviceType in ['desktop', 'tablet', 'mobile']
+        && isValidId(data.lastVideoId) && data.lastVideoId.size() <= 64
+        && data.lastVideoTitle is string && data.lastVideoTitle.size() >= 1 && data.lastVideoTitle.size() <= 140
+        && data.lastPositionSec is number && data.lastPositionSec >= 0 && data.lastPositionSec <= 36000
+        && data.lastActiveAt is timestamp;
+    }
+
+    match /families/{familyId} {
+      allow get: if isValidId(familyId) && (isFamilyOwner(familyId) || isAdmin());
+      allow list: if isVerifiedUser() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(familyId) && isFamilyOwner(familyId)
+        && isValidFamilySpace(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(familyId) && isValidFamilySpace(incoming()) && (
+        isAdmin() || (
+          isFamilyOwner(familyId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['familyName', 'parentalPinHash', 'strictWhitelistMode', 'activeProfileId', 'updatedAt'])
+        )
+      );
+      allow delete: if isValidId(familyId) && isAdmin();
+
+      match /profiles/{profileId} {
+        allow get: if isValidId(familyId) && isValidId(profileId) && (isFamilyOwner(familyId) || isAdmin());
+        allow list: if isValidId(familyId) && isFamilyOwner(familyId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(familyId) && isValidId(profileId) && isFamilyOwner(familyId)
+          && isValidProfile(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(familyId) && isValidId(profileId) && isValidProfile(incoming()) && (
+          isAdmin() || (
+            isFamilyOwner(familyId)
+            && incoming().ownerId == existing().ownerId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'ageBracket', 'allowedCategories', 'dailyLimitMinutes', 'bedtimeHour', 'avatarColor', 'approvedVideoIds', 'updatedAt'])
+          )
+        );
+        allow delete: if isValidId(familyId) && isValidId(profileId) && (isFamilyOwner(familyId) || isAdmin());
+      }
+
+      match /videos/{videoId} {
+        allow get: if isValidId(familyId) && isValidId(videoId) && (isFamilyOwner(familyId) || isAdmin());
+        allow list: if isValidId(familyId) && isFamilyOwner(familyId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(familyId) && isValidId(videoId) && isFamilyOwner(familyId)
+          && isValidVideo(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(familyId) && isValidId(videoId) && isValidVideo(incoming()) && (
+          isAdmin() || (
+            isFamilyOwner(familyId)
+            && incoming().ownerId == existing().ownerId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && (
+              incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'viewsCount', 'updatedAt']) ||
+              incoming().diff(existing()).affectedKeys().hasOnly(['moderationStatus', 'ageBracket', 'category', 'filterId', 'musicTrackId', 'overlayText', 'updatedAt'])
+            )
+          )
+        );
+        allow delete: if isValidId(familyId) && isValidId(videoId) && (isFamilyOwner(familyId) || isAdmin());
+      }
+
+      match /comments/{commentId} {
+        allow get: if isValidId(familyId) && isValidId(commentId) && (isFamilyOwner(familyId) || isAdmin());
+        allow list: if isValidId(familyId) && isFamilyOwner(familyId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(familyId) && isValidId(commentId) && isFamilyOwner(familyId)
+          && isValidComment(incoming())
+          && incoming().createdAt == request.time;
+        allow update: if isValidId(familyId) && isValidId(commentId) && isValidComment(incoming()) && (
+          isAdmin() || (
+            isFamilyOwner(familyId)
+            && existing().moderationStatus != 'blocked'
+            && incoming().ownerId == existing().ownerId
+            && incoming().createdAt == existing().createdAt
+            && incoming().diff(existing()).affectedKeys().hasOnly(['moderationStatus'])
+          )
+        );
+        allow delete: if isValidId(familyId) && isValidId(commentId) && (isFamilyOwner(familyId) || isAdmin());
+      }
+
+      match /activityLogs/{logId} {
+        allow get: if isValidId(familyId) && isValidId(logId) && (isFamilyOwner(familyId) || isAdmin());
+        allow list: if isValidId(familyId) && isFamilyOwner(familyId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(familyId) && isValidId(logId) && isFamilyOwner(familyId)
+          && isValidActivityLog(incoming())
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(familyId) && isValidId(logId) && isAdmin();
+      }
+
+      match /devices/{deviceId} {
+        allow get: if isValidId(familyId) && isValidId(deviceId) && (isFamilyOwner(familyId) || isAdmin());
+        allow list: if isValidId(familyId) && isFamilyOwner(familyId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(familyId) && isValidId(deviceId) && isFamilyOwner(familyId)
+          && isValidDevice(incoming())
+          && incoming().lastActiveAt == request.time;
+        allow update: if isValidId(familyId) && isValidId(deviceId) && isValidDevice(incoming()) && (
+          isAdmin() || (
+            isFamilyOwner(familyId)
+            && incoming().ownerId == existing().ownerId
+            && incoming().lastActiveAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['deviceName', 'deviceType', 'lastVideoId', 'lastVideoTitle', 'lastPositionSec', 'lastActiveAt'])
+          )
+        );
+        allow delete: if isValidId(familyId) && isValidId(deviceId) && (isFamilyOwner(familyId) || isAdmin());
+      }
+    }
+  }
+}

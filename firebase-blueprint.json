@@ -1,0 +1,143 @@
+{
+  "entities": {
+    "FamilySpace": {
+      "title": "FamilySpace",
+      "description": "Root family configuration synced across devices.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "familyName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "parentalPinHash": { "type": "string", "minLength": 4, "maxLength": 128 },
+        "strictWhitelistMode": { "type": "boolean" },
+        "activeProfileId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "familyName", "parentalPinHash", "strictWhitelistMode", "activeProfileId", "createdAt", "updatedAt"]
+    },
+    "FamilyProfile": {
+      "title": "FamilyProfile",
+      "description": "Individual parent or child profile with parental control rules.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "role": { "type": "string", "enum": ["parent", "child"] },
+        "ageBracket": { "type": "string", "enum": ["6-9", "10-13", "14-17", "18+"] },
+        "allowedCategories": { "type": "array" },
+        "dailyLimitMinutes": { "type": "number" },
+        "bedtimeHour": { "type": "string", "minLength": 4, "maxLength": 10 },
+        "avatarColor": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "approvedVideoIds": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "role", "ageBracket", "allowedCategories", "dailyLimitMinutes", "bedtimeHour", "avatarColor", "approvedVideoIds", "createdAt", "updatedAt"]
+    },
+    "VideoRecord": {
+      "title": "VideoRecord",
+      "description": "Centralized short video created in Studio or imported from YouTube, TikTok, Instagram, Facebook, or Snapchat.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "creatorName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "platform": { "type": "string", "enum": ["lumiclip", "youtube", "tiktok", "instagram", "facebook", "snapchat"] },
+        "sourceUrl": { "type": "string", "maxLength": 500 },
+        "embedUrl": { "type": "string", "maxLength": 500 },
+        "thumbnailUrl": { "type": "string", "maxLength": 500 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "ageBracket": { "type": "string", "enum": ["6-9", "10-13", "14-17"] },
+        "durationSec": { "type": "number" },
+        "filterId": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "musicTrackId": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "overlayText": { "type": "string", "maxLength": 100 },
+        "moderationStatus": { "type": "string", "enum": ["approved", "pending", "blocked"] },
+        "likesCount": { "type": "number" },
+        "viewsCount": { "type": "number" },
+        "isEducational": { "type": "boolean" },
+        "contentNature": { "type": "string", "enum": ["educatif", "divertissant", "mixte"] },
+        "sceneTheme": { "type": "string", "maxLength": 30 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "creatorName", "platform", "sourceUrl", "embedUrl", "thumbnailUrl", "category", "ageBracket", "durationSec", "filterId", "musicTrackId", "overlayText", "moderationStatus", "likesCount", "viewsCount", "isEducational", "createdAt", "updatedAt"]
+    },
+    "CommentRecord": {
+      "title": "CommentRecord",
+      "description": "Moderated youth-safe community comment on a video.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "videoId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorProfileId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "moderationStatus": { "type": "string", "enum": ["approved", "blocked"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "videoId", "authorProfileId", "authorName", "text", "moderationStatus", "createdAt"]
+    },
+    "ActivityLogRecord": {
+      "title": "ActivityLogRecord",
+      "description": "Watch history, interaction, and moderation audit event.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "profileId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "profileName": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "videoId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "videoTitle": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "deviceName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "watchedSeconds": { "type": "number" },
+        "completed": { "type": "boolean" },
+        "action": { "type": "string", "enum": ["watch", "like", "comment", "report", "moderation"] },
+        "details": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "profileId", "profileName", "videoId", "videoTitle", "category", "deviceName", "watchedSeconds", "completed", "action", "createdAt"]
+    },
+    "ConnectedDeviceRecord": {
+      "title": "ConnectedDeviceRecord",
+      "description": "Synced playback state for multi-device continuity.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "deviceName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "deviceType": { "type": "string", "enum": ["desktop", "tablet", "mobile"] },
+        "lastVideoId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lastVideoTitle": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "lastPositionSec": { "type": "number" },
+        "lastActiveAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "deviceName", "deviceType", "lastVideoId", "lastVideoTitle", "lastPositionSec", "lastActiveAt"]
+    }
+  },
+  "firestore": {
+    "/families/{familyId}": {
+      "schema": { "$ref": "#/entities/FamilySpace" },
+      "description": "Root family account owned by familyId (matches request.auth.uid)."
+    },
+    "/families/{familyId}/profiles/{profileId}": {
+      "schema": { "$ref": "#/entities/FamilyProfile" },
+      "description": "Parent and child profiles under a family account."
+    },
+    "/families/{familyId}/videos/{videoId}": {
+      "schema": { "$ref": "#/entities/VideoRecord" },
+      "description": "Centralized curated short videos for the family."
+    },
+    "/families/{familyId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/CommentRecord" },
+      "description": "Moderated comments under the family space."
+    },
+    "/families/{familyId}/activityLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLogRecord" },
+      "description": "Detailed activity and moderation audit trail."
+    },
+    "/families/{familyId}/devices/{deviceId}": {
+      "schema": { "$ref": "#/entities/ConnectedDeviceRecord" },
+      "description": "Synced devices for seamless multi-device playback resume."
+    }
+  }
+}

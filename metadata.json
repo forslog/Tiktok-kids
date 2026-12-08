@@ -1,6 +1,6 @@
 {
-  "name": "",
-  "description": "",
-  "requestFramePermissions": [],
+  "name": "LumiClip",
+  "description": "Plateforme de courtes vidéos sécurisée pour les moins de 18 ans avec filtres, musique dynamique, éditeur intégré, contrôle parental avancé, synchronisation multi-appareils et importation multi-plateformes.",
+  "requestFramePermissions": ["camera", "microphone"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
