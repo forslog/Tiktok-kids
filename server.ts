@@ -24,23 +24,27 @@ interface PinRecoveryChallenge {
 const recoveryChallenges = new Map<string, PinRecoveryChallenge>();
 const rateLimitBuckets = new Map<string, number[]>();
 
+function storeRateLimitBucket(bucketKey: string, timestamps: number[]): void {
+  // Keep the in-memory limiter bounded even when requests arrive from many IPs.
+  rateLimitBuckets.delete(bucketKey);
+  rateLimitBuckets.set(bucketKey, timestamps);
+  while (rateLimitBuckets.size > 500) {
+    const oldestKey = rateLimitBuckets.keys().next().value;
+    if (oldestKey === undefined) break;
+    rateLimitBuckets.delete(oldestKey);
+  }
+}
+
 function isRateLimited(bucketKey: string, maxRequests: number, windowMs: number): boolean {
   const now = Date.now();
   const cutoff = now - windowMs;
   const recent = (rateLimitBuckets.get(bucketKey) || []).filter((ts) => ts > cutoff);
   if (recent.length >= maxRequests) {
-    rateLimitBuckets.set(bucketKey, recent);
+    storeRateLimitBucket(bucketKey, recent);
     return true;
   }
   recent.push(now);
-  rateLimitBuckets.set(bucketKey, recent);
-  if (rateLimitBuckets.size > 500) {
-    for (const [k, stamps] of rateLimitBuckets.entries()) {
-      if (stamps.every((ts) => ts <= cutoff)) {
-        rateLimitBuckets.delete(k);
-      }
-    }
-  }
+  storeRateLimitBucket(bucketKey, recent);
   return false;
 }
 
