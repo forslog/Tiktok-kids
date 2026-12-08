@@ -102,7 +102,6 @@ async fn main() {
     axum::serve(listener, app).await.expect("Axum server error");
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::resolve_bind_address;
