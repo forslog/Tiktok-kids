@@ -10,7 +10,6 @@ import {
   Trash2,
 } from 'lucide-react';
 import { ALL_CATEGORIES, CONTENT_NATURE_LABEL } from '../data/presets';
-import { auth } from '../firebase';
 import {
   AgeBracket,
   ContentNature,
@@ -29,6 +28,7 @@ import {
 import { moderateText } from '../utils/moderation';
 import { suggestContentNature } from '../utils/pairing';
 import { getPlatformDisplayName } from '../utils/platformParser';
+import { resolveVideoMetadataLocally } from '../utils/localVideoResolver';
 import { matchesContentNature } from '../utils/recommendations';
 import { defaultSchoolLevelsForAgeBracket } from '../utils/schoolCurriculum';
 
@@ -159,64 +159,41 @@ export const AdminImportView: React.FC<AdminImportViewProps> = ({
     setImportSuccess(null);
 
     try {
-      const currentUser = auth.currentUser;
-      if (!currentUser) {
-        setResolveError('Connectez-vous avec le compte parent pour importer une vidéo.');
+      // URL parsing and metadata preparation run entirely on this device.
+      // No Firebase Function, remote API, AI key, or video upload is involved.
+      const resolved = resolveVideoMetadataLocally(raw);
+      if (!resolved) {
+        setResolveError('Lien non pris en charge. Utilisez une URL valide YouTube, TikTok, Instagram, Facebook ou Snapchat.');
         setPreview(null);
         return;
       }
-      const idToken = await currentUser.getIdToken();
-      if (!idToken) {
-        throw new Error('Firebase ID token unavailable');
-      }
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${idToken}`,
-      };
-      const response = await fetch('/api/resolve-video', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ url: raw }),
-      });
-      const contentType = response.headers.get('content-type') || '';
-      if (!contentType.includes('application/json')) {
-        throw new Error(`Réponse serveur invalide (HTTP ${response.status}). Vérifiez que l’API KidTok est déployée.`);
-      }
-      const data = await response.json();
-      if (!response.ok) {
-        setResolveError(data.error || 'Impossible de résoudre cette URL.');
+
+      setAiNotice(
+        'Analyse locale : aucun service distant n’est appelé. Le titre et la description sont des valeurs provisoires modifiables ; les plateformes peuvent limiter la lecture intégrée.',
+      );
+
+      const modFr = moderateText(resolved.translations.fr.title);
+      if (shouldAutoPublish && modFr.allowed) {
+        const imported = buildVideoFromResolved(resolved);
+        onImportVideo(imported);
+        setImportSuccess(
+          `Lien enregistré depuis ${getPlatformDisplayName(resolved.platform)}. Vérifiez la lecture intégrée selon les restrictions de la plateforme.`,
+        );
         setPreview(null);
-      } else {
-        const resolved = data as ResolvedPreview;
-        if (resolved.aiError) {
-          setAiNotice(
-            `Traduction IA indisponible (${resolved.aiError}) : modèles multilingues de secours générés.`,
-          );
-        }
-
-        const modFr = moderateText(resolved.translations.fr.title);
-        if (shouldAutoPublish && modFr.allowed) {
-          const imported = buildVideoFromResolved(resolved);
-          onImportVideo(imported);
-          setImportSuccess(
-            `Vidéo publiée automatiquement depuis ${getPlatformDisplayName(resolved.platform)} avec titres et descriptions en 4 langues (FR · EN · ES · AR) : "${imported.title}".`,
-          );
-          setPreview(null);
-          setUrlInput('');
-          return;
-        }
-
-        setPreview(resolved);
-        setTranslationsDraft(resolved.translations);
-        setCategory(resolved.suggestedCategory);
-        setContentNature(resolved.suggestedContentNature);
-        setAgeBracket(resolved.suggestedAgeBracket);
-        setEditLang('fr');
+        setUrlInput('');
+        return;
       }
+
+      setPreview(resolved);
+      setTranslationsDraft(resolved.translations);
+      setCategory(resolved.suggestedCategory);
+      setContentNature(resolved.suggestedContentNature);
+      setAgeBracket(resolved.suggestedAgeBracket);
+      setEditLang('fr');
     } catch (error) {
       setResolveError(error instanceof Error && error.message
         ? error.message
-        : 'Erreur réseau lors de l’analyse du lien vidéo.');
+        : 'Impossible de préparer ce lien sur cet appareil.');
       setPreview(null);
     } finally {
       setResolving(false);
@@ -299,7 +276,7 @@ export const AdminImportView: React.FC<AdminImportViewProps> = ({
             Publication en 1 Collage & Centralisation Multi-Plateformes
           </h1>
           <p className="text-sm text-slate-600">
-            Collez simplement un lien copié depuis YouTube, TikTok, Instagram, Facebook ou Snapchat : les titres et descriptions multilingues sont générés automatiquement.
+            Collez un lien copié depuis YouTube, TikTok, Instagram, Facebook ou Snapchat. L’analyse est effectuée sur le téléphone ; aucun fichier vidéo n’est envoyé.
           </p>
         </div>
 
@@ -405,7 +382,7 @@ export const AdminImportView: React.FC<AdminImportViewProps> = ({
             onClick={() => void handleResolveUrl()}
             className="px-4 py-2.5 bg-slate-900 text-white text-sm font-medium rounded-lg hover:bg-slate-800 disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
           >
-            {resolving ? 'Génération multilingue...' : autoPublishOnPaste ? 'Publier le lien' : 'Analyser le lien'}
+            {resolving ? 'Analyse locale...' : autoPublishOnPaste ? 'Publier le lien' : 'Analyser le lien'}
           </button>
         </div>
 
@@ -456,7 +433,7 @@ export const AdminImportView: React.FC<AdminImportViewProps> = ({
             <div className="md:col-span-8 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-slate-700">
-                  Titres & descriptions multilingues générés automatiquement
+                  Titres & descriptions proposés localement (à vérifier)
                 </span>
                 <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg">
                   {SUPPORTED_LANGUAGES.map((lang) => (
