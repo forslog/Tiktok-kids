@@ -1315,7 +1315,7 @@ export const ChildTikTokShell: React.FC<ChildTikTokShellProps> = ({
                       ))}
                     </div>
 
-                    <div className="flex-1 overflow-y-auto px-4 divide-y divide-white/10">
+                    <div className="kidtok-scroll-area flex-1 overflow-y-auto px-4 divide-y divide-white/10">
                       {videoComments.length === 0 ? (
                         <p className="py-8 text-center text-xs text-zinc-500">
                           Sois le premier à laisser un mot sympa !
@@ -1656,12 +1656,14 @@ export const ChildTikTokShell: React.FC<ChildTikTokShellProps> = ({
                     key={vid.id}
                     type="button"
                     onClick={() => handleJumpToVideo(vid.id, 0)}
-                    className="relative aspect-[9/16] bg-zinc-900 rounded-lg overflow-hidden text-left"
+                    className="kidtok-scroll-item kidtok-scroll-item--video relative aspect-[9/16] bg-zinc-900 rounded-lg overflow-hidden text-left"
                   >
                     {vid.thumbnailUrl && (
                       <img
                         src={vid.thumbnailUrl}
                         alt={copy.title}
+                        loading="lazy"
+                        decoding="async"
                         referrerPolicy="no-referrer"
                         className="w-full h-full object-cover"
                       />
