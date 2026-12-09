@@ -48,6 +48,9 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
@@ -163,7 +166,17 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleRelease assembleDebug
+          for attempt in 1 2 3; do
+            if ./gradlew --no-daemon --stacktrace assembleRelease assembleDebug; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Gradle dependency/build attempt $attempt failed; retrying in $((attempt * 30)) seconds."
+              sleep $((attempt * 30))
+            fi
+          done
+          echo "::error::Gradle build failed after 3 attempts."
+          exit 1
 
       - name: Sign, align & checksum release APK
         id: sign
@@ -229,13 +242,13 @@ jobs:
             ${{ steps.sign.outputs.sha_path }}
           retention-days: 30
 
-      - name: Publish GitHub Release for signed build
-        if: steps.sign.outputs.is_signed == 'true'
+      - name: Publish GitHub Release for APK build
+        if: steps.sign.outputs.apk_path != ''
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('v{0}', steps.version.outputs.version_name) }}
           target_commitish: ${{ github.sha }}
-          prerelease: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+          prerelease: ${{ steps.sign.outputs.is_signed != 'true' || !startsWith(github.ref, 'refs/tags/v') }}
           files: |
             ${{ steps.sign.outputs.apk_path }}
             ${{ steps.sign.outputs.sha_path }}
