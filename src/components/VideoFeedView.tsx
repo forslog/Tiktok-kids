@@ -89,6 +89,7 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
   const [showEmbedFrame, setShowEmbedFrame] = useState(false);
   const [actualDurationSec, setActualDurationSec] = useState<number | null>(null);
   const videoElementRef = useRef<HTMLVideoElement | null>(null);
+  const lastSyncedPositionRef = useRef(0);
   const [commentInput, setCommentInput] = useState('');
   const [commentError, setCommentError] = useState<string | null>(null);
   const [reportConfirmId, setReportConfirmId] = useState<string | null>(null);
@@ -130,6 +131,7 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
     setShowEmbedFrame(Boolean(currentVideo?.embedUrl));
     setElapsedSec(0);
     setActualDurationSec(null);
+    lastSyncedPositionRef.current = 0;
     setCommentError(null);
     setReportConfirmId(null);
   }, [currentVideo?.id, currentVideo?.embedUrl]);
@@ -448,10 +450,16 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
                       setActualDurationSec(Math.floor(duration));
                     }
                   }}
+                  onCanPlay={(event) => {
+                    if (isPlaying) {
+                      void event.currentTarget.play().catch(() => setIsPlaying(false));
+                    }
+                  }}
                   onTimeUpdate={(event) => {
                     const position = Math.floor(event.currentTarget.currentTime);
                     setElapsedSec(position);
-                    if (position > 0 && position % 8 === 0) {
+                    if (position >= lastSyncedPositionRef.current + 8) {
+                      lastSyncedPositionRef.current = position;
                       onSyncDevicePosition(currentVideo, position);
                     }
                   }}
