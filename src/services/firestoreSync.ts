@@ -3,6 +3,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocsFromServer,
   limit,
   onSnapshot,
   orderBy,
@@ -669,5 +670,63 @@ export async function upsertDeviceState(familyId: string, device: ConnectedDevic
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+
+/**
+ * Explicit feed refresh: bypass Firestore's local snapshot cache and ask the
+ * server for the newest approved family catalogue. The live listener remains
+ * the source of truth for subsequent real-time changes.
+ */
+export async function fetchLatestVideosFromServer(familyId: string): Promise<VideoItem[]> {
+  const videosPath = `families/${familyId}/videos`;
+  try {
+    const snap = await getDocsFromServer(
+      query(
+        collection(db, videosPath),
+        where('ownerId', '==', familyId),
+        orderBy('createdAt', 'desc'),
+        limit(60),
+      ),
+    );
+
+    return snap.docs.map((docSnap) => {
+      const d = docSnap.data();
+      return {
+        id: docSnap.id,
+        title: String(d.title || ''),
+        description: d.description ? String(d.description) : undefined,
+        translations: sanitizeTranslations(d.translations),
+        creatorName: String(d.creatorName || ''),
+        platform: d.platform || 'lumiclip',
+        sourceUrl: String(d.sourceUrl || ''),
+        embedUrl: String(d.embedUrl || ''),
+        thumbnailUrl: String(d.thumbnailUrl || ''),
+        category: d.category || 'Sciences',
+        ageBracket: d.ageBracket || '6-9',
+        schoolLevels: sanitizeSchoolLevels(d.schoolLevels),
+        durationSec: Number(d.durationSec || 30),
+        filterId: d.filterId || 'normal',
+        musicTrackId: d.musicTrackId || 'none',
+        overlayText: String(d.overlayText || ''),
+        moderationStatus: d.moderationStatus || 'approved',
+        likesCount: Number(d.likesCount || 0),
+        viewsCount: Number(d.viewsCount || 0),
+        isEducational: Boolean(d.isEducational),
+        contentNature:
+          d.contentNature === 'educatif' ||
+          d.contentNature === 'divertissant' ||
+          d.contentNature === 'mixte'
+            ? d.contentNature
+            : d.isEducational
+              ? 'educatif'
+              : 'divertissant',
+        sceneTheme: d.sceneTheme || 'studio',
+        createdAtMs: toMillis(d.createdAt),
+      };
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, videosPath);
   }
 }
