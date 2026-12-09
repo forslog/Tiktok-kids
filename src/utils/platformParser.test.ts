@@ -22,6 +22,10 @@ test('parses TikTok, Instagram, Facebook, and Snapchat URLs', () => {
   assert.equal(tt?.platform, 'tiktok');
   assert.equal(tt?.videoId, '7345678901234567890');
 
+  const short = parseVideoPlatformUrl('https://vt.tiktok.com/ZSGdxoM4D/');
+  assert.equal(short?.platform, 'tiktok');
+  assert.equal(short?.videoId, 'ZSGdxoM4D');
+
   const ig = parseVideoPlatformUrl('https://www.instagram.com/reel/C8xYz123AbC/');
   assert.equal(ig?.platform, 'instagram');
   assert.equal(ig?.videoId, 'C8xYz123AbC');
