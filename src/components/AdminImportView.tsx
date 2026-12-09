@@ -43,10 +43,12 @@ interface AdminImportViewProps {
 }
 
 interface ResolvedPreview {
-  platform: Exclude<PlatformId, 'lumiclip'>;
+  platform: PlatformId;
   videoId: string;
   canonicalUrl: string;
   embedUrl: string;
+  playbackUrl?: string;
+  playbackType?: 'file' | 'hls';
   title: string;
   description: string;
   translations: Record<SupportedLanguage, LocalizedVideoText>;
@@ -127,6 +129,7 @@ export const AdminImportView: React.FC<AdminImportViewProps> = ({
       platform: resolved.platform,
       sourceUrl: resolved.canonicalUrl,
       embedUrl: resolved.embedUrl,
+      localVideoUrl: resolved.playbackUrl,
       thumbnailUrl: resolved.thumbnailUrl,
       category: finalCat,
       ageBracket: finalAge,
@@ -169,7 +172,9 @@ export const AdminImportView: React.FC<AdminImportViewProps> = ({
       }
 
       setAiNotice(
-        'Analyse locale : aucun service distant n’est appelé. Le titre et la description sont des valeurs provisoires modifiables ; les plateformes peuvent limiter la lecture intégrée.',
+        resolved.playbackUrl
+          ? 'Flux média direct détecté : KidTok le lira dans son lecteur intégré. Aucun fichier vidéo n’est envoyé au cloud.'
+          : 'Lien de partage détecté : KidTok utilisera le lecteur officiel de la plateforme. Une URL de partage n’est pas nécessairement un flux vidéo direct.',
       );
 
       const modFr = moderateText(resolved.translations.fr.title);
@@ -177,7 +182,7 @@ export const AdminImportView: React.FC<AdminImportViewProps> = ({
         const imported = buildVideoFromResolved(resolved);
         onImportVideo(imported);
         setImportSuccess(
-          `Lien enregistré depuis ${getPlatformDisplayName(resolved.platform)}. Vérifiez la lecture intégrée selon les restrictions de la plateforme.`,
+          `Lien enregistré depuis ${getPlatformDisplayName(resolved.platform)}. ${resolved.playbackUrl ? 'Lecture directe activée.' : 'La lecture dépend du lecteur officiel de la plateforme.'}`,
         );
         setPreview(null);
         setUrlInput('');
