@@ -869,7 +869,7 @@ export const DiscoverLearningHub: React.FC<DiscoverLearningHubProps> = ({
                 return (
                   <article
                     key={testItem.id}
-                    className="p-4 rounded-2xl bg-zinc-900 border border-white/10 flex flex-col justify-between gap-4"
+                    className="kidtok-scroll-item p-4 rounded-2xl bg-zinc-900 border border-white/10 flex flex-col justify-between gap-4"
                   >
                     <div className="space-y-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
