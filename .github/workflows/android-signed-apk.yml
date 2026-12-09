@@ -248,7 +248,7 @@ jobs:
         with:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('v{0}', steps.version.outputs.version_name) }}
           target_commitish: ${{ github.sha }}
-          prerelease: ${{ steps.sign.outputs.is_signed != 'true' || !startsWith(github.ref, 'refs/tags/v') }}
+          prerelease: false
           files: |
             ${{ steps.sign.outputs.apk_path }}
             ${{ steps.sign.outputs.sha_path }}
