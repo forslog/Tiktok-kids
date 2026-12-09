@@ -88,6 +88,7 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
   const [previewFilterId, setPreviewFilterId] = useState<FilterId | null>(null);
   const [showEmbedFrame, setShowEmbedFrame] = useState(false);
   const [actualDurationSec, setActualDurationSec] = useState<number | null>(null);
+  const [playbackError, setPlaybackError] = useState<string | null>(null);
   const videoElementRef = useRef<HTMLVideoElement | null>(null);
   const lastSyncedPositionRef = useRef(0);
   const [commentInput, setCommentInput] = useState('');
@@ -131,6 +132,7 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
     setShowEmbedFrame(Boolean(currentVideo?.embedUrl));
     setElapsedSec(0);
     setActualDurationSec(null);
+    setPlaybackError(null);
     lastSyncedPositionRef.current = 0;
     setCommentError(null);
     setReportConfirmId(null);
@@ -148,6 +150,12 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
         capLevelToPlayerSize: true,
         maxBufferLength: 20,
         backBufferLength: 30,
+      });
+      hls.on(Hls.Events.ERROR, (_event, data) => {
+        if (data.fatal) {
+          setPlaybackError('Impossible de lire ce flux HLS. Vérifiez sa disponibilité et ses autorisations CORS.');
+          setIsPlaying(false);
+        }
       });
       hls.loadSource(source);
       hls.attachMedia(video);
@@ -471,7 +479,10 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
                     onSyncDevicePosition(currentVideo, 0);
                     setElapsedSec(0);
                   }}
-                  onError={() => setIsPlaying(false)}
+                  onError={() => {
+                    setPlaybackError('Le format ou le serveur ne permet pas la lecture de ce média dans KidTok.');
+                    setIsPlaying(false);
+                  }}
                   style={{ filter: effectiveFilter.cssFilter }}
                   className="w-full h-full object-cover"
                 />
@@ -499,6 +510,15 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
                       </p>
                     </div>
                   )}
+                </div>
+              )}
+
+              {playbackError && (
+                <div role="alert" className="absolute inset-0 z-10 flex items-center justify-center bg-slate-950/90 p-6 text-center">
+                  <div className="max-w-xs space-y-2">
+                    <p className="text-sm font-semibold text-white">Lecture indisponible</p>
+                    <p className="text-xs leading-relaxed text-slate-200">{playbackError}</p>
+                  </div>
                 </div>
               )}
 
