@@ -118,7 +118,7 @@ const CATEGORY_TRANSLATIONS: Record<
 export function buildFallbackTranslations(params: {
   baseTitle: string;
   baseDescription?: string;
-  platform: Exclude<PlatformId, 'lumiclip'>;
+  platform: PlatformId;
   category: VideoCategory;
   creatorName: string;
 }): Record<SupportedLanguage, LocalizedVideoText> {
