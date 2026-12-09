@@ -77,7 +77,7 @@ export const AdminImportView: React.FC<AdminImportViewProps> = ({
   onDeleteVideo,
 }) => {
   const [urlInput, setUrlInput] = useState('');
-  const [autoPublishOnPaste, setAutoPublishOnPaste] = useState(true);
+  const [autoPublishOnPaste, setAutoPublishOnPaste] = useState(false);
   const [resolving, setResolving] = useState(false);
   const [resolveError, setResolveError] = useState<string | null>(null);
   const [aiNotice, setAiNotice] = useState<string | null>(null);
@@ -397,7 +397,7 @@ export const AdminImportView: React.FC<AdminImportViewProps> = ({
             className="px-3.5 py-2.5 border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-sm font-medium rounded-lg transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
           >
             <ClipboardPaste className="w-4 h-4 text-blue-600" aria-hidden="true" />
-            <span>Coller & publier</span>
+            <span>Coller & analyser</span>
           </button>
           <button
             type="button"
