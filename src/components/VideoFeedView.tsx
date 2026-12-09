@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import Hls from 'hls.js';
 import {
   ChevronDown,
   ChevronUp,
@@ -86,6 +87,8 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
   const [elapsedSec, setElapsedSec] = useState(0);
   const [previewFilterId, setPreviewFilterId] = useState<FilterId | null>(null);
   const [showEmbedFrame, setShowEmbedFrame] = useState(false);
+  const [actualDurationSec, setActualDurationSec] = useState<number | null>(null);
+  const videoElementRef = useRef<HTMLVideoElement | null>(null);
   const [commentInput, setCommentInput] = useState('');
   const [commentError, setCommentError] = useState<string | null>(null);
   const [reportConfirmId, setReportConfirmId] = useState<string | null>(null);
@@ -126,9 +129,45 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
     // External links must open in their provider's player, not remain on the thumbnail.
     setShowEmbedFrame(Boolean(currentVideo?.embedUrl));
     setElapsedSec(0);
+    setActualDurationSec(null);
     setCommentError(null);
     setReportConfirmId(null);
   }, [currentVideo?.id, currentVideo?.embedUrl]);
+
+  useEffect(() => {
+    const source = currentVideo?.localVideoUrl;
+    const video = videoElementRef.current;
+    if (!source || !video) return;
+
+    const isHlsSource = /\\.m3u8(?:$|\\?)/i.test(source);
+    if (isHlsSource && Hls.isSupported()) {
+      const hls = new Hls({
+        enableWorker: true,
+        capLevelToPlayerSize: true,
+        maxBufferLength: 20,
+        backBufferLength: 30,
+      });
+      hls.loadSource(source);
+      hls.attachMedia(video);
+      return () => {
+        hls.destroy();
+        video.pause();
+        video.removeAttribute('src');
+        video.load();
+      };
+    }
+
+    if (isHlsSource && video.canPlayType('application/vnd.apple.mpegurl')) {
+      video.src = source;
+    } else if (!isHlsSource) {
+      video.src = source;
+    }
+    return () => {
+      video.pause();
+      video.removeAttribute('src');
+      video.load();
+    };
+  }, [currentVideo?.id, currentVideo?.localVideoUrl]);
 
   useEffect(() => {
     if (!currentVideo || !isPlaying || musicMuted || activeTrack.id === 'none') {
@@ -142,7 +181,7 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
   useEffect(() => {
     // An iframe does not expose reliable playback state or currentTime.
     // Do not fabricate watch progress for externally hosted videos.
-    if (!currentVideo || currentVideo.embedUrl || !isPlaying) return;
+    if (!currentVideo || currentVideo.embedUrl || currentVideo.localVideoUrl || !isPlaying) return;
     const timer = window.setInterval(() => {
       setElapsedSec((prev) => prev + 1);
     }, 1000);
@@ -150,7 +189,7 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
   }, [currentVideo, isPlaying]);
 
   useEffect(() => {
-    if (!currentVideo || currentVideo.embedUrl || elapsedSec === 0) return;
+    if (!currentVideo || currentVideo.embedUrl || currentVideo.localVideoUrl || elapsedSec === 0) return;
     if (elapsedSec >= currentVideo.durationSec) {
       if (lastLoggedVideoRef.current !== currentVideo.id) {
         lastLoggedVideoRef.current = currentVideo.id;
@@ -226,9 +265,10 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
   };
 
   const isLiked = currentVideo ? likedVideoIds.includes(currentVideo.id) : false;
+  const progressDuration = actualDurationSec || currentVideo?.durationSec || 0;
   const progressPct =
-    currentVideo && currentVideo.durationSec > 0
-      ? Math.min(100, Math.round((elapsedSec / currentVideo.durationSec) * 100))
+    progressDuration > 0
+      ? Math.min(100, Math.round((elapsedSec / progressDuration) * 100))
       : 0;
 
   return (
@@ -393,11 +433,37 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
                 />
               ) : currentVideo.localVideoUrl ? (
                 <video
-                  src={currentVideo.localVideoUrl}
+                  ref={videoElementRef}
+                  src={/\\.m3u8(?:$|\\?)/i.test(currentVideo.localVideoUrl) && Hls.isSupported()
+                    ? undefined
+                    : currentVideo.localVideoUrl}
                   autoPlay={isPlaying}
-                  loop
+                  loop={false}
                   muted={musicMuted}
                   playsInline
+                  preload="auto"
+                  onLoadedMetadata={(event) => {
+                    const duration = event.currentTarget.duration;
+                    if (Number.isFinite(duration) && duration > 0) {
+                      setActualDurationSec(Math.floor(duration));
+                    }
+                  }}
+                  onTimeUpdate={(event) => {
+                    const position = Math.floor(event.currentTarget.currentTime);
+                    setElapsedSec(position);
+                    if (position > 0 && position % 8 === 0) {
+                      onSyncDevicePosition(currentVideo, position);
+                    }
+                  }}
+                  onEnded={(event) => {
+                    const duration = Number.isFinite(event.currentTarget.duration)
+                      ? Math.floor(event.currentTarget.duration)
+                      : elapsedSec;
+                    onLogWatch(currentVideo, duration, true);
+                    onSyncDevicePosition(currentVideo, 0);
+                    setElapsedSec(0);
+                  }}
+                  onError={() => setIsPlaying(false)}
                   style={{ filter: effectiveFilter.cssFilter }}
                   className="w-full h-full object-cover"
                 />
@@ -500,7 +566,7 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
                   <div className="flex items-center justify-between text-xs text-slate-200">
                     <span>{currentVideo.creatorName}</span>
                     <span className="font-mono tabular-nums">
-                      0:{String(elapsedSec).padStart(2, '0')} / 0:{String(currentVideo.durationSec).padStart(2, '0')}
+                      0:{String(elapsedSec).padStart(2, '0')} / 0:{String(actualDurationSec || currentVideo.durationSec).padStart(2, '0')}
                     </span>
                   </div>
                   {activeTrack.id !== 'none' && (
