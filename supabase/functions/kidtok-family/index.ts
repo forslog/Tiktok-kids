@@ -84,7 +84,7 @@ Deno.serve(async (req: Request) => {
           family:{id:family.id,family_name:family.family_name,strict_whitelist_mode:family.strict_whitelist_mode,active_profile_id:profile.id,pin_status:"unset"},
           profiles:[profile],
           videos:(videos??[]).filter(v=>allowed.has(v.id) && v.moderation_status==="approved"),
-          comments:(comments??[]).filter(c=>c.moderation_status==="approved"),
+          comments:(comments??[]).filter(c=>c.moderation_status==="approved" && allowed.has(c.video_id)),
           logs:(logs??[]).filter(l=>l.profile_id===profile.id),
           devices:(devices??[]).filter(d=>d.device_name===member.device_name),
         });
