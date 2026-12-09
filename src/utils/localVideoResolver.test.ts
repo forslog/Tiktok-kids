@@ -22,3 +22,25 @@ test('rejects unsupported and malformed URLs', () => {
   assert.equal(resolveVideoMetadataLocally('https://example.com/video'), null);
   assert.equal(resolveVideoMetadataLocally('not a link'), null);
 });
+
+
+test('recognizes direct MP4 links as native KidTok playback sources', () => {
+  const url = 'https://cdn.example.org/videos/science-experiment.mp4?token=abc';
+  const result = resolveVideoMetadataLocally(url);
+  assert.equal(result?.platform, 'lumiclip');
+  assert.equal(result?.playbackType, 'file');
+  assert.equal(result?.playbackUrl, url);
+  assert.equal(result?.embedUrl, '');
+});
+
+test('recognizes HLS manifests as native adaptive-stream playback sources', () => {
+  const url = 'https://cdn.example.org/live/lesson.m3u8?token=abc';
+  const result = resolveVideoMetadataLocally(url);
+  assert.equal(result?.platform, 'lumiclip');
+  assert.equal(result?.playbackType, 'hls');
+  assert.equal(result?.playbackUrl, url);
+});
+
+test('does not mistake an ordinary webpage for a direct media stream', () => {
+  assert.equal(resolveVideoMetadataLocally('https://example.org/watch/lesson'), null);
+});
