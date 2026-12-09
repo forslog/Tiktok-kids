@@ -166,7 +166,7 @@ export const AdminImportView: React.FC<AdminImportViewProps> = ({
       // No Firebase Function, remote API, AI key, or video upload is involved.
       const resolved = resolveVideoMetadataLocally(raw);
       if (!resolved) {
-        setResolveError('Lien non pris en charge. Utilisez une URL valide YouTube, TikTok, Instagram, Facebook ou Snapchat.');
+        setResolveError('Lien non pris en charge. Utilisez une URL YouTube, TikTok, Instagram, Facebook, Snapchat ou un flux direct MP4, WebM ou HLS (.m3u8).');
         setPreview(null);
         return;
       }
@@ -368,7 +368,7 @@ export const AdminImportView: React.FC<AdminImportViewProps> = ({
                 const next = e.target.value;
                 setUrlInput(next);
               }}
-              placeholder="Collez ici le lien copié (YouTube, TikTok, Instagram, Facebook, Snapchat)..."
+              placeholder="Collez un lien de plateforme ou un flux direct MP4 / WebM / HLS (.m3u8)..."
               className="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
             />
           </div>
