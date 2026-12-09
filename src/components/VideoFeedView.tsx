@@ -123,11 +123,12 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
 
   useEffect(() => {
     setPreviewFilterId(null);
-    setShowEmbedFrame(false);
+    // External links must open in their provider's player, not remain on the thumbnail.
+    setShowEmbedFrame(Boolean(currentVideo?.embedUrl));
     setElapsedSec(0);
     setCommentError(null);
     setReportConfirmId(null);
-  }, [currentVideo?.id]);
+  }, [currentVideo?.id, currentVideo?.embedUrl]);
 
   useEffect(() => {
     if (!currentVideo || !isPlaying || musicMuted || activeTrack.id === 'none') {
@@ -139,7 +140,9 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
   }, [currentVideo?.id, isPlaying, musicMuted, activeTrack.id]);
 
   useEffect(() => {
-    if (!currentVideo || !isPlaying) return;
+    // An iframe does not expose reliable playback state or currentTime.
+    // Do not fabricate watch progress for externally hosted videos.
+    if (!currentVideo || currentVideo.embedUrl || !isPlaying) return;
     const timer = window.setInterval(() => {
       setElapsedSec((prev) => prev + 1);
     }, 1000);
@@ -147,7 +150,7 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
   }, [currentVideo, isPlaying]);
 
   useEffect(() => {
-    if (!currentVideo || elapsedSec === 0) return;
+    if (!currentVideo || currentVideo.embedUrl || elapsedSec === 0) return;
     if (elapsedSec >= currentVideo.durationSec) {
       if (lastLoggedVideoRef.current !== currentVideo.id) {
         lastLoggedVideoRef.current = currentVideo.id;
@@ -378,11 +381,15 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
             <div className="relative aspect-[9/16] w-full bg-slate-950 rounded-3xl overflow-hidden border border-slate-200 shadow-sm">
               {showEmbedFrame && currentVideo.embedUrl ? (
                 <iframe
+                  key={currentVideo.id}
                   src={currentVideo.embedUrl}
                   title={currentVideo.title}
                   className="w-full h-full border-0"
-                  allow="autoplay; encrypted-media; picture-in-picture"
-                  sandbox="allow-scripts allow-same-origin allow-presentation"
+                  loading="eager"
+                  referrerPolicy="strict-origin-when-cross-origin"
+                  allow="autoplay; encrypted-media; picture-in-picture; fullscreen; web-share"
+                  allowFullScreen
+                  sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"
                 />
               ) : currentVideo.localVideoUrl ? (
                 <video
@@ -426,14 +433,16 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
 
               {/* Top Overlay Controls */}
               <div className="absolute top-3 inset-x-3 flex items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsPlaying((p) => !p)}
-                  aria-label={isPlaying ? 'Mettre en pause' : 'Lire la vidéo'}
-                  className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-sm hover:bg-black/75 transition-colors"
-                >
-                  {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-                </button>
+                {!showEmbedFrame && (
+                  <button
+                    type="button"
+                    onClick={() => setIsPlaying((p) => !p)}
+                    aria-label={isPlaying ? 'Mettre en pause' : 'Lire la vidéo'}
+                    className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-sm hover:bg-black/75 transition-colors"
+                  >
+                    {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+                  </button>
+                )}
 
                 <div className="flex items-center gap-2">
                   {currentVideo.embedUrl && (
@@ -445,14 +454,16 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
                       {showEmbedFrame ? 'Aperçu KidTok' : 'Lecteur intégré'}
                     </button>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => setMusicMuted((m) => !m)}
-                    aria-label={musicMuted ? 'Activer la musique dynamique' : 'Couper la musique'}
-                    className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-sm hover:bg-black/75 transition-colors"
-                  >
-                    {musicMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-                  </button>
+                  {!showEmbedFrame && (
+                    <button
+                      type="button"
+                      onClick={() => setMusicMuted((m) => !m)}
+                      aria-label={musicMuted ? 'Activer la musique dynamique' : 'Couper la musique'}
+                      className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-sm hover:bg-black/75 transition-colors"
+                    >
+                      {musicMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+                    </button>
+                  )}
                 </div>
               </div>
 
