@@ -11,7 +11,7 @@ import {
   revokeChildMembership,
 } from './pairingService';
 
-const databaseId = 'ai-studio-a3c2f37e-3e16-4f2f-9045-01d3826540b5';
+const databaseId = '(default)';
 const app = initializeApp({ projectId: 'demo-kidtok' }, 'kidtok-pairing-tests');
 const db = getFirestore(app, databaseId);
 let sequence = 0;

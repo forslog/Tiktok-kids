@@ -8,7 +8,7 @@ import {
   revokeChildMembership,
 } from './pairingService';
 
-const FIRESTORE_DATABASE_ID = 'ai-studio-a3c2f37e-3e16-4f2f-9045-01d3826540b5';
+const FIRESTORE_DATABASE_ID = process.env.FIRESTORE_DATABASE_ID || '(default)';
 const REGION = 'europe-west1';
 const app = getApps()[0] ?? initializeApp();
 const db = getFirestore(app, FIRESTORE_DATABASE_ID);

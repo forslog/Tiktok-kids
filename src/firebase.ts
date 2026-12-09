@@ -1,12 +1,13 @@
+import { Capacitor } from '@capacitor/core';
+import { SocialLogin } from '@capgo/capacitor-social-login';
 import { initializeApp } from 'firebase/app';
 import {
   getAuth,
-  getRedirectResult,
   GoogleAuthProvider,
+  reauthenticateWithCredential,
   reauthenticateWithPopup,
-  reauthenticateWithRedirect,
+  signInWithCredential,
   signInWithPopup,
-  signInWithRedirect,
   signOut,
 } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
@@ -81,28 +82,105 @@ async function testConnection() {
 }
 testConnection();
 
-getRedirectResult(auth).catch(() => null);
+let nativeGoogleInitialized = false;
 
-function shouldFallbackToRedirect(error: unknown): boolean {
+async function ensureNativeGoogleInitialized() {
+  if (nativeGoogleInitialized) return;
+  const webClientId = (firebaseConfig.oAuthClientId || '').trim();
+  if (!webClientId) {
+    throw new Error(
+      'Configuration OAuth Google manquante : ajoutez oAuthClientId (ID client Web OAuth de kidtok-1a2a6) dans firebase-applet-config.json.',
+    );
+  }
+  await SocialLogin.initialize({
+    google: {
+      webClientId,
+      mode: 'online',
+    },
+  });
+  nativeGoogleInitialized = true;
+}
+
+async function requestNativeGoogleIdToken(): Promise<string> {
+  await ensureNativeGoogleInitialized();
+  const response = await SocialLogin.login({
+    provider: 'google',
+    options: {
+      style: 'standard',
+    },
+  });
+  const result = response?.result as { idToken?: string | null } | undefined;
+  const idToken = result?.idToken?.trim();
+  if (!idToken) {
+    throw new Error(
+      'Aucun jeton Google (idToken) renvoyé par Android. Vérifiez les empreintes SHA-1/SHA-256 de app.lumiclip.family dans Firebase Console.',
+    );
+  }
+  return idToken;
+}
+
+function isUnsupportedAndroidWebView(): boolean {
+  if (typeof window === 'undefined' || Capacitor.isNativePlatform()) {
+    return false;
+  }
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+  const origin = window.location?.origin || '';
+  return (
+    origin === 'https://localhost' ||
+    origin.startsWith('tauri://') ||
+    origin.includes('tauri.localhost') ||
+    /; wv\)/i.test(ua)
+  );
+}
+
+function formatGoogleAuthError(error: unknown): Error {
   const code =
     typeof error === 'object' && error !== null && 'code' in error
       ? String((error as { code?: unknown }).code)
       : '';
-  return (
-    code === 'auth/popup-blocked' ||
-    code === 'auth/operation-not-supported-in-this-environment'
-  );
+  const rawMessage = error instanceof Error ? error.message : String(error);
+
+  if (code === 'auth/popup-blocked') {
+    return new Error(
+      'La fenêtre de connexion Google a été bloquée par le navigateur. Autorisez les pop-ups pour ce site puis réessayez.',
+    );
+  }
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+    return new Error('Connexion Google annulée avant la fin.');
+  }
+  if (code === 'auth/unauthorized-domain') {
+    return new Error(
+      `Domaine (${typeof window !== 'undefined' ? window.location.hostname : ''}) non autorisé dans Firebase Authentication -> Settings -> Authorized domains.`,
+    );
+  }
+  if (/NoCredentialException|no credentials available|developer error|10:/i.test(rawMessage)) {
+    return new Error(
+      'Google Sign-In Android refusé : vérifiez qu’un compte Google est connecté sur le téléphone et que les empreintes SHA-1 / SHA-256 de app.lumiclip.family sont enregistrées dans Firebase Console.',
+    );
+  }
+  if (/cancel/i.test(rawMessage)) {
+    return new Error('Connexion Google annulée.');
+  }
+  return error instanceof Error ? error : new Error(rawMessage || 'Échec de connexion Google.');
 }
 
 export async function signInWithGoogleFamily() {
   try {
+    if (Capacitor.isNativePlatform()) {
+      const idToken = await requestNativeGoogleIdToken();
+      const credential = GoogleAuthProvider.credential(idToken);
+      return await signInWithCredential(auth, credential);
+    }
+
+    if (isUnsupportedAndroidWebView()) {
+      throw new Error(
+        'Le navigateur intégré Android (WebView) ne permet pas la pop-up OAuth Google. Utilisez l’APK Capacitor mis à jour (connexion Google native) ou un navigateur web standard.',
+      );
+    }
+
     return await signInWithPopup(auth, googleProvider);
   } catch (error) {
-    if (shouldFallbackToRedirect(error)) {
-      await signInWithRedirect(auth, googleProvider);
-      return null;
-    }
-    throw error;
+    throw formatGoogleAuthError(error);
   }
 }
 
@@ -111,16 +189,27 @@ export async function reauthenticateParentGoogle() {
     throw new Error('Aucun compte Google parent connecté.');
   }
   try {
+    if (Capacitor.isNativePlatform()) {
+      const idToken = await requestNativeGoogleIdToken();
+      const credential = GoogleAuthProvider.credential(idToken);
+      return await reauthenticateWithCredential(auth.currentUser, credential);
+    }
+
+    if (isUnsupportedAndroidWebView()) {
+      throw new Error(
+        'Reconfirmation Google impossible dans cette WebView. Utilisez l’APK Capacitor natif ou un navigateur web.',
+      );
+    }
+
     return await reauthenticateWithPopup(auth.currentUser, googleProvider);
   } catch (error) {
-    if (shouldFallbackToRedirect(error)) {
-      await reauthenticateWithRedirect(auth.currentUser, googleProvider);
-      return null;
-    }
-    throw error;
+    throw formatGoogleAuthError(error);
   }
 }
 
 export async function signOutFamily() {
+  if (Capacitor.isNativePlatform()) {
+    await SocialLogin.logout({ provider: 'google' }).catch(() => null);
+  }
   return signOut(auth);
 }

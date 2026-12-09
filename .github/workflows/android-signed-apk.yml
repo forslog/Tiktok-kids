@@ -100,6 +100,40 @@ jobs:
             npx cap add android
           fi
           npx cap sync android
+          MAIN_ACTIVITY="android/app/src/main/java/app/lumiclip/family/MainActivity.java"
+          if [ -f "$MAIN_ACTIVITY" ]; then
+            cat <<'JAVA' > "$MAIN_ACTIVITY"
+package app.lumiclip.family;
+
+import android.content.Intent;
+import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginHandle;
+import ee.forgr.capacitor.social.login.GoogleProvider;
+import ee.forgr.capacitor.social.login.ModifiedMainActivityForSocialLoginPlugin;
+import ee.forgr.capacitor.social.login.SocialLoginPlugin;
+
+public class MainActivity extends BridgeActivity implements ModifiedMainActivityForSocialLoginPlugin {
+    @Override
+    public void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode >= GoogleProvider.REQUEST_AUTHORIZE_GOOGLE_MIN
+                && requestCode < GoogleProvider.REQUEST_AUTHORIZE_GOOGLE_MAX) {
+            PluginHandle pluginHandle = getBridge().getPlugin("SocialLogin");
+            if (pluginHandle != null) {
+                Plugin plugin = pluginHandle.getInstance();
+                if (plugin instanceof SocialLoginPlugin) {
+                    ((SocialLoginPlugin) plugin).handleGoogleLoginIntent(requestCode, data);
+                }
+            }
+        }
+    }
+
+    @Override
+    public void IHaveModifiedTheMainActivityForTheUseWithSocialLoginPlugin() {}
+}
+JAVA
+          fi
           if [ -d "android-res" ] && [ -d "android/app/src/main/res" ]; then
             rm -f android/app/src/main/res/drawable*/ic_launcher*
             cp -rf android-res/* android/app/src/main/res/
