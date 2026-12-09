@@ -52,20 +52,34 @@ export function getLocalizedVideoCopy(
  * Extracts the first supported video platform URL from pasted text
  * (handles share captions copied from TikTok/Instagram/YouTube/Snapchat/Facebook).
  */
+function isDirectMediaUrl(candidate: string): boolean {
+  try {
+    const url = new URL(candidate);
+    return (
+      (url.protocol === 'https:' || url.protocol === 'http:') &&
+      !url.username &&
+      !url.password &&
+      /\.(?:mp4|m4v|webm|m3u8)$/i.test(url.pathname)
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function extractSupportedUrlFromText(rawText: string): string | null {
   const trimmed = rawText.trim();
   if (!trimmed) return null;
 
-  if (parseVideoPlatformUrl(trimmed)) {
+  if (parseVideoPlatformUrl(trimmed) || isDirectMediaUrl(trimmed)) {
     return trimmed;
   }
 
-  const matches = trimmed.match(/https?:\/\/[^\s<>"{}|\\^`[\]]+/gi);
+  const matches = trimmed.match(/https?:\/\/[^\s<>"{}|\\^\x60]+/gi);
   if (!matches) return null;
 
   for (const candidate of matches) {
     const cleaned = candidate.replace(/[.,;!?)]+$/, '');
-    if (parseVideoPlatformUrl(cleaned)) {
+    if (parseVideoPlatformUrl(cleaned) || isDirectMediaUrl(cleaned)) {
       return cleaned;
     }
   }
