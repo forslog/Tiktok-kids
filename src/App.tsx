@@ -38,6 +38,7 @@ import {
   createVideoDoc,
   deleteVideoDoc,
   ensureFamilySeeded,
+  fetchLatestVideosFromServer,
   saveFamilyMeta,
   saveProfileDoc,
   subscribeFamilySpace,
@@ -317,6 +318,19 @@ function AppContent() {
       interestFilter,
     );
   }, [videos, activeProfile, strictWhitelistMode, activityLogs, interestFilter]);
+
+  const handleRefreshChildFeed = useCallback(async (): Promise<boolean> => {
+    if (!firebaseUser) return false;
+    try {
+      const latestVideos = await fetchLatestVideosFromServer(firebaseUser.uid);
+      setVideos(latestVideos);
+      return true;
+    } catch (error) {
+      // Keep the locally persisted catalogue and let the child continue offline.
+      console.warn('Feed refresh used the device cache because the server is unavailable.', error);
+      return false;
+    }
+  }, [firebaseUser]);
 
   const appendLog = useCallback(
     (log: ActivityLogItem) => {
@@ -922,6 +936,7 @@ function AppContent() {
           onLogWatch={handleLogWatch}
           onLogStudyActivity={handleLogStudyActivity}
           onSyncDevicePosition={handleSyncDevicePosition}
+          onRefreshVideos={handleRefreshChildFeed}
           onPublishVideo={handlePublishStudioVideo}
           onOpenParentMode={() => handleSwitchInterfaceMode('parent')}
           onOpenPairingModal={() => setPairingModalOpen(true)}
