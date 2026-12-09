@@ -9,7 +9,7 @@ export interface ParsedPlatformVideo {
 
 const ALLOWED_HOST_SUFFIXES: Record<Exclude<PlatformId, 'lumiclip'>, string[]> = {
   youtube: ['youtube.com', 'youtu.be', 'youtube-nocookie.com'],
-  tiktok: ['tiktok.com', 'vm.tiktok.com'],
+  tiktok: ['tiktok.com', 'vm.tiktok.com', 'vt.tiktok.com'],
   instagram: ['instagram.com'],
   facebook: ['facebook.com', 'fb.watch'],
   snapchat: ['snapchat.com'],
