@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { resolveVideoMetadataLocally } from './localVideoResolver';
+import { extractSupportedUrlFromText } from './localization';
 
 test('parses a YouTube URL and derives its thumbnail without network access', () => {
   const result = resolveVideoMetadataLocally('https://youtu.be/0v86Yk14rf8');
@@ -43,4 +44,9 @@ test('recognizes HLS manifests as native adaptive-stream playback sources', () =
 
 test('does not mistake an ordinary webpage for a direct media stream', () => {
   assert.equal(resolveVideoMetadataLocally('https://example.org/watch/lesson'), null);
+});
+
+test('extracts direct media URLs from copied text for one-tap import', () => {
+  const url = 'https://cdn.example.org/lesson.m3u8?token=abc';
+  assert.equal(extractSupportedUrlFromText(`Watch this: ${url}`), url);
 });
