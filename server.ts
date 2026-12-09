@@ -11,6 +11,7 @@ import { createServer as createViteServer } from 'vite';
 import { generateMultilingualVideoMetadata } from './server-ai.ts';
 import { extractSupportedUrlFromText } from './src/utils/localization.ts';
 import { parseVideoPlatformUrl, getPlatformDisplayName } from './src/utils/platformParser.ts';
+import { resolveTikTokShortUrl } from './src/utils/resolveTikTokShortUrl.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -254,7 +255,22 @@ async function startServer() {
 
     const rawInput = typeof req.body?.url === 'string' ? req.body.url : '';
     const extractedUrl = extractSupportedUrlFromText(rawInput) || rawInput;
-    const parsed = parseVideoPlatformUrl(extractedUrl);
+    let normalizedUrl = extractedUrl;
+    try {
+      const inputUrl = new URL(extractedUrl);
+      if (inputUrl.hostname.toLowerCase() === 'vt.tiktok.com') {
+        const resolvedUrl = await resolveTikTokShortUrl(extractedUrl);
+        if (!resolvedUrl) {
+          return res.status(502).json({
+            error: 'Impossible de résoudre ce lien TikTok court. Vérifiez le lien ou réessayez dans quelques instants.',
+          });
+        }
+        normalizedUrl = resolvedUrl;
+      }
+    } catch {
+      return res.status(400).json({ error: 'URL vidéo invalide.' });
+    }
+    const parsed = parseVideoPlatformUrl(normalizedUrl);
 
     if (!parsed) {
       return res.status(400).json({
