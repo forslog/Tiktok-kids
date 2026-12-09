@@ -178,6 +178,10 @@ export const AdminImportView: React.FC<AdminImportViewProps> = ({
         headers,
         body: JSON.stringify({ url: raw }),
       });
+      const contentType = response.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        throw new Error(`Réponse serveur invalide (HTTP ${response.status}). Vérifiez que l’API KidTok est déployée.`);
+      }
       const data = await response.json();
       if (!response.ok) {
         setResolveError(data.error || 'Impossible de résoudre cette URL.');
@@ -209,8 +213,10 @@ export const AdminImportView: React.FC<AdminImportViewProps> = ({
         setAgeBracket(resolved.suggestedAgeBracket);
         setEditLang('fr');
       }
-    } catch {
-      setResolveError('Erreur réseau lors de l’analyse du lien vidéo.');
+    } catch (error) {
+      setResolveError(error instanceof Error && error.message
+        ? error.message
+        : 'Erreur réseau lors de l’analyse du lien vidéo.');
       setPreview(null);
     } finally {
       setResolving(false);
