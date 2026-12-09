@@ -30,7 +30,7 @@ export interface LocalVideoMetadata {
 }
 
 const CATEGORY_KEYWORDS: Array<[VideoCategory, RegExp]> = [
-  ['Code & Robotique', /code|robot|arduino|scratch|python|\\bled\\b|\\bia\\b|tech/i],
+  ['Code & Robotique', /code|robot|arduino|scratch|python|\bled\b|\bia\b|tech/i],
   ['Cuisine', /cuisin|recette|smoothie|gâteau|cake|cook|food|bowl/i],
   ['Musique', /musi|piano|guitare|chant|rythme|beat|song/i],
   ['Sport', /sport|skate|foot|basket|danse|gym|vélo/i],
@@ -61,7 +61,7 @@ function classifyLocally(text: string): { category: VideoCategory; nature: Conte
 function extractCandidateUrl(rawText: string): string | null {
   const supported = extractSupportedUrlFromText(rawText);
   if (supported) return supported;
-  const match = rawText.match(/https?:\\/\\/[^\\s<>"{}|\\\\^\\x60]+/i);
+  const match = rawText.match(/https?:\/\/[^\s<>"{}|\\^\x60]+/i);
   return match?.[0]?.replace(/[.,;!?)]+$/, '') ?? null;
 }
 
@@ -86,14 +86,14 @@ function resolveDirectMediaUrl(candidate: string): {
     if (!extension) return null;
 
     const fileName = decodeURIComponent(url.pathname.split('/').pop() || 'video')
-      .replace(/\\.[^.]+$/, '')
+      .replace(/\.[^.]+$/, '')
       .replace(/[-_]+/g, ' ')
       .trim();
     return {
       url: url.toString(),
       type: DIRECT_MEDIA_EXTENSIONS[extension],
       title: (fileName || 'Vidéo importée').slice(0, 120),
-      host: url.hostname.replace(/^www\\./i, ''),
+      host: url.hostname.replace(/^www\./i, ''),
     };
   } catch {
     return null;
