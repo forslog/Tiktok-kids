@@ -107,8 +107,6 @@ async function requestNativeGoogleIdToken(): Promise<string> {
     provider: 'google',
     options: {
       style: 'standard',
-      // KidTok supports supervised Family Link accounts; do not filter to previously authorized accounts.
-      filterByAuthorizedAccounts: false,
     },
   });
   const result = response?.result as { idToken?: string | null } | undefined;
