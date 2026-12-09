@@ -139,7 +139,7 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
     const video = videoElementRef.current;
     if (!source || !video) return;
 
-    const isHlsSource = /\\.m3u8(?:$|\\?)/i.test(source);
+    const isHlsSource = /\.m3u8(?:$|\?)/i.test(source);
     if (isHlsSource && Hls.isSupported()) {
       const hls = new Hls({
         enableWorker: true,
@@ -434,7 +434,7 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
               ) : currentVideo.localVideoUrl ? (
                 <video
                   ref={videoElementRef}
-                  src={/\\.m3u8(?:$|\\?)/i.test(currentVideo.localVideoUrl) && Hls.isSupported()
+                  src={/\.m3u8(?:$|\?)/i.test(currentVideo.localVideoUrl) && Hls.isSupported()
                     ? undefined
                     : currentVideo.localVideoUrl}
                   autoPlay={isPlaying}
