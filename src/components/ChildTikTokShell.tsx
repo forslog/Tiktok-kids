@@ -19,6 +19,7 @@ import {
   Play,
   Plus,
   QrCode,
+  RefreshCw,
   Search,
   Send,
   ShieldCheck,
@@ -51,6 +52,7 @@ import { getLocalizedVideoCopy, SUPPORTED_LANGUAGES } from '../utils/localizatio
 import { moderateText } from '../utils/moderation';
 import { getPlatformDisplayName } from '../utils/platformParser';
 import { matchesContentNature, RankedVideo } from '../utils/recommendations';
+import { createRefreshedFeedOrder } from '../utils/feedSession';
 import {
   computeScreenTimeStatus,
   formatDurationCompact,
@@ -92,6 +94,7 @@ interface ChildTikTokShellProps {
     details?: string;
   }) => void;
   onSyncDevicePosition: (video: VideoItem, positionSec: number) => void;
+  onRefreshVideos: () => Promise<boolean>;
   onPublishVideo: (video: VideoItem) => void;
   onOpenParentMode: () => void;
   onOpenPairingModal: () => void;
@@ -148,6 +151,7 @@ export const ChildTikTokShell: React.FC<ChildTikTokShellProps> = ({
   onLogWatch,
   onLogStudyActivity,
   onSyncDevicePosition,
+  onRefreshVideos,
   onPublishVideo,
   onOpenParentMode,
   onOpenPairingModal,
@@ -170,10 +174,14 @@ export const ChildTikTokShell: React.FC<ChildTikTokShellProps> = ({
   const [commentInput, setCommentInput] = useState('');
   const [commentError, setCommentError] = useState<string | null>(null);
   const [reportConfirmId, setReportConfirmId] = useState<string | null>(null);
+  const [feedRefreshSeed, setFeedRefreshSeed] = useState(0);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [pullDistance, setPullDistance] = useState(0);
 
   const lastLoggedVideoRef = useRef<string | null>(null);
   const lastWheelAtRef = useRef<number>(0);
   const touchStartYRef = useRef<number | null>(null);
+  const seenVideoIdsRef = useRef<Set<string>>(new Set());
   const lastTapAtRef = useRef<number>(0);
   const [liveExtraByCategory, setLiveExtraByCategory] = useState<
     Partial<Record<VideoCategory, number>>
@@ -204,7 +212,7 @@ export const ChildTikTokShell: React.FC<ChildTikTokShellProps> = ({
 
   const filteredRanked = useMemo(() => {
     const exhaustedSet = new Set<VideoCategory>(screenTimeStatus.exhaustedCategories);
-    return rankedVideos.filter((item) => {
+    const eligible = rankedVideos.filter((item) => {
       if (activeProfile.role === 'child' && exhaustedSet.has(item.video.category)) {
         return false;
       }
@@ -214,12 +222,14 @@ export const ChildTikTokShell: React.FC<ChildTikTokShellProps> = ({
       }
       return true;
     });
+    return createRefreshedFeedOrder(eligible, seenVideoIdsRef.current, feedRefreshSeed);
   }, [
     rankedVideos,
     selectedCategory,
     interestFilter,
     activeProfile.role,
     screenTimeStatus.exhaustedCategories,
+    feedRefreshSeed,
   ]);
 
   const safeIndex =
@@ -230,6 +240,40 @@ export const ChildTikTokShell: React.FC<ChildTikTokShellProps> = ({
     () => (currentVideo ? getLocalizedVideoCopy(currentVideo, displayLanguage) : null),
     [currentVideo, displayLanguage],
   );
+
+  // Warm only the next two thumbnails and one local-video metadata header.
+  // The browser's HTTP cache / Android WebView cache owns the actual disk storage.
+  useEffect(() => {
+    const upcoming = filteredRanked.slice(safeIndex + 1, safeIndex + 3);
+    const imagePreloads: HTMLImageElement[] = [];
+    for (const entry of upcoming) {
+      const url = entry.video.thumbnailUrl;
+      if (!url) continue;
+      const image = new Image();
+      image.decoding = 'async';
+      image.src = url;
+      imagePreloads.push(image);
+    }
+
+    const nextLocalVideo = upcoming.find((entry) => entry.video.localVideoUrl)?.video;
+    const videoPreload = nextLocalVideo?.localVideoUrl
+      ? document.createElement('video')
+      : null;
+    if (videoPreload && nextLocalVideo?.localVideoUrl) {
+      videoPreload.preload = 'metadata';
+      videoPreload.src = nextLocalVideo.localVideoUrl;
+      videoPreload.load();
+    }
+
+    return () => {
+      if (videoPreload) {
+        videoPreload.pause();
+        videoPreload.removeAttribute('src');
+        videoPreload.load();
+      }
+      imagePreloads.length = 0;
+    };
+  }, [currentVideo?.id, filteredRanked, safeIndex]);
 
   const effectiveFilter = useMemo(() => {
     const targetId = previewFilterId || currentVideo?.filterId || 'normal';
@@ -342,6 +386,7 @@ export const ChildTikTokShell: React.FC<ChildTikTokShellProps> = ({
     if (currentVideo && elapsedSec >= 2 && lastLoggedVideoRef.current !== currentVideo.id) {
       flushPendingWatchLog(currentVideo, false);
     }
+    if (currentVideo) seenVideoIdsRef.current.add(currentVideo.id);
     lastLoggedVideoRef.current = null;
     setCurrentIndex((prev) => {
       const next = prev + delta;
@@ -448,18 +493,53 @@ export const ChildTikTokShell: React.FC<ChildTikTokShellProps> = ({
     handleNavigate(e.deltaY > 0 ? 1 : -1);
   };
 
+  const handleRefreshFeed = async () => {
+    if (isRefreshing || screenTimeStatus.isAppLocked) return;
+    setIsRefreshing(true);
+    try {
+      // Firestore listener already keeps the feed live; this explicit server read
+      // also catches the newest published videos immediately after a pull gesture.
+      await onRefreshVideos();
+    } finally {
+      if (currentVideo) seenVideoIdsRef.current.add(currentVideo.id);
+      if (seenVideoIdsRef.current.size >= filteredRanked.length) {
+        seenVideoIdsRef.current.clear();
+      }
+      setFeedRefreshSeed((seed) => seed + 1);
+      setCurrentIndex(0);
+      setElapsedSec(0);
+      setIsPlaying(true);
+      setPullDistance(0);
+      setIsRefreshing(false);
+    }
+  };
+
   const handleTouchStart = (e: React.TouchEvent) => {
     touchStartYRef.current = e.touches[0]?.clientY ?? null;
+    setPullDistance(0);
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (touchStartYRef.current === null || showCommentsDrawer || currentIndex !== 0) return;
+    const y = e.touches[0]?.clientY ?? touchStartYRef.current;
+    const pull = Math.max(0, y - touchStartYRef.current);
+    if (pull > 0) setPullDistance(Math.min(112, pull * 0.58));
   };
 
   const handleTouchEnd = (e: React.TouchEvent) => {
     if (touchStartYRef.current === null || showCommentsDrawer) return;
     const endY = e.changedTouches[0]?.clientY ?? touchStartYRef.current;
-    const diff = touchStartYRef.current - endY;
+    const delta = endY - touchStartYRef.current;
     touchStartYRef.current = null;
-    if (Math.abs(diff) > 55) {
-      handleNavigate(diff > 0 ? 1 : -1);
+
+    if (currentIndex === 0 && delta > 55) {
+      if (pullDistance >= 58 || delta >= 100) void handleRefreshFeed();
+      else setPullDistance(0);
+      return;
     }
+
+    setPullDistance(0);
+    if (Math.abs(delta) > 55) handleNavigate(delta < 0 ? 1 : -1);
   };
 
   const handleSubmitComment = (e: React.FormEvent) => {
@@ -815,9 +895,22 @@ export const ChildTikTokShell: React.FC<ChildTikTokShellProps> = ({
                 <div
                   onWheel={handleWheelFeed}
                   onTouchStart={handleTouchStart}
+                  onTouchMove={handleTouchMove}
                   onTouchEnd={handleTouchEnd}
                   className="relative w-full h-full lg:h-[min(860px,calc(100vh-32px))] lg:w-auto lg:aspect-[9/16] max-w-[440px] bg-zinc-950 lg:rounded-2xl overflow-hidden lg:border lg:border-white/15 select-none"
                 >
+                  {((pullDistance > 0 && currentIndex === 0) || isRefreshing) && (
+                    <div
+                      className="absolute top-3 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 rounded-full bg-black/75 border border-white/15 px-3 py-2 text-xs text-white shadow-lg"
+                      style={{ transform: `translate(-50%, ${Math.max(0, pullDistance - 28)}px)` }}
+                      role="status"
+                      aria-live="polite"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
+                      <span>{isRefreshing ? 'Recherche de nouvelles vidéos…' : pullDistance >= 58 ? 'Relâcher pour actualiser' : 'Tirer pour actualiser'}</span>
+                    </div>
+                  )}
+
                   {/* Video Visual Layer */}
                   <div
                     onClick={handleVideoSurfaceTap}
@@ -835,6 +928,7 @@ export const ChildTikTokShell: React.FC<ChildTikTokShellProps> = ({
                       <video
                         src={currentVideo.localVideoUrl}
                         autoPlay={isPlaying}
+                        preload="auto"
                         loop
                         muted={musicMuted}
                         playsInline
@@ -845,6 +939,9 @@ export const ChildTikTokShell: React.FC<ChildTikTokShellProps> = ({
                       <img
                         src={currentVideo.thumbnailUrl}
                         alt={currentVideo.title}
+                        loading="eager"
+                        decoding="async"
+                        fetchPriority="high"
                         referrerPolicy="no-referrer"
                         style={{
                           filter: effectiveFilter.cssFilter,
