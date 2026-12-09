@@ -42,7 +42,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '22.14.0'
+          node-version: '24.12.0'
           # package-lock.json is not tracked yet; enabling setup-node cache would fail before install.
 
       - name: Set up Deno for Supabase Edge Functions
