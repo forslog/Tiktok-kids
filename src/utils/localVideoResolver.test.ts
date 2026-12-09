@@ -1,25 +1,24 @@
-import { describe, expect, it } from 'vitest';
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
 import { resolveVideoMetadataLocally } from './localVideoResolver';
 
-describe('resolveVideoMetadataLocally', () => {
-  it('parses a YouTube URL and derives its thumbnail without network access', () => {
-    const result = resolveVideoMetadataLocally('https://youtu.be/0v86Yk14rf8');
-    expect(result?.platform).toBe('youtube');
-    expect(result?.videoId).toBe('0v86Yk14rf8');
-    expect(result?.thumbnailUrl).toContain('i.ytimg.com');
-    expect(result?.translations.fr.title).toBeTruthy();
-    expect(result?.aiGenerated).toBe(false);
-  });
+test('parses a YouTube URL and derives its thumbnail without network access', () => {
+  const result = resolveVideoMetadataLocally('https://youtu.be/0v86Yk14rf8');
+  assert.equal(result?.platform, 'youtube');
+  assert.equal(result?.videoId, '0v86Yk14rf8');
+  assert.match(result?.thumbnailUrl ?? '', /i\.ytimg\.com/);
+  assert.ok(result?.translations.fr.title);
+  assert.equal(result?.aiGenerated, false);
+});
 
-  it('extracts a supported URL from copied share text', () => {
-    const result = resolveVideoMetadataLocally('Regarde cette vidéo ! https://www.instagram.com/reel/C8xYz123AbC/');
-    expect(result?.platform).toBe('instagram');
-    expect(result?.videoId).toBe('C8xYz123AbC');
-    expect(result?.thumbnailUrl).toBe('');
-  });
+test('extracts a supported URL from copied share text', () => {
+  const result = resolveVideoMetadataLocally('Regarde cette vidéo ! https://www.instagram.com/reel/C8xYz123AbC/');
+  assert.equal(result?.platform, 'instagram');
+  assert.equal(result?.videoId, 'C8xYz123AbC');
+  assert.equal(result?.thumbnailUrl, '');
+});
 
-  it('rejects unsupported and malformed URLs', () => {
-    expect(resolveVideoMetadataLocally('https://example.com/video')).toBeNull();
-    expect(resolveVideoMetadataLocally('not a link')).toBeNull();
-  });
+test('rejects unsupported and malformed URLs', () => {
+  assert.equal(resolveVideoMetadataLocally('https://example.com/video'), null);
+  assert.equal(resolveVideoMetadataLocally('not a link'), null);
 });
