@@ -26,14 +26,12 @@ permissions:
 
 concurrency:
   group: kidtok-android-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   build-signed-apk:
     name: Build, Version & Sign APK
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
 
     steps:
       - name: Checkout repository
@@ -42,22 +40,13 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '24.12.0'
-          # package-lock.json is not tracked yet; enabling setup-node cache would fail before install.
-
-      - name: Set up Deno for Supabase Edge Functions
-        uses: denoland/setup-deno@v2
-        with:
-          deno-version: v2.x
+          node-version: '22'
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
-
-      - name: Set up Gradle cache
-        uses: gradle/actions/setup-gradle@v4
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
@@ -87,7 +76,7 @@ jobs:
           echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
           echo "Resolved Android versionName=${VERSION_NAME}, versionCode=${VERSION_CODE}"
 
-      - name: Install dependencies, typecheck, test & build web bundle
+      - name: Install dependencies, test & build web bundle
         run: |
           if [ -f package-lock.json ]; then
             npm ci --legacy-peer-deps
@@ -97,8 +86,6 @@ jobs:
           npm --prefix functions install --no-audit --no-fund
           npm --prefix functions run build
           npm run typecheck
-          deno check supabase/functions/kidtok-family/index.ts
-          deno check supabase/functions/kidtok-videos/index.ts
           npm run lint
           npm run test
           npm run test:rules:emulator
@@ -113,40 +100,6 @@ jobs:
             npx cap add android
           fi
           npx cap sync android
-          MAIN_ACTIVITY="android/app/src/main/java/app/lumiclip/family/MainActivity.java"
-          if [ -f "$MAIN_ACTIVITY" ]; then
-            cat <<'JAVA' > "$MAIN_ACTIVITY"
-          package app.lumiclip.family;
-
-          import android.content.Intent;
-          import com.getcapacitor.BridgeActivity;
-          import com.getcapacitor.Plugin;
-          import com.getcapacitor.PluginHandle;
-          import ee.forgr.capacitor.social.login.GoogleProvider;
-          import ee.forgr.capacitor.social.login.ModifiedMainActivityForSocialLoginPlugin;
-          import ee.forgr.capacitor.social.login.SocialLoginPlugin;
-
-          public class MainActivity extends BridgeActivity implements ModifiedMainActivityForSocialLoginPlugin {
-          @Override
-          public void onActivityResult(int requestCode, int resultCode, Intent data) {
-          super.onActivityResult(requestCode, resultCode, data);
-          if (requestCode >= GoogleProvider.REQUEST_AUTHORIZE_GOOGLE_MIN
-          && requestCode < GoogleProvider.REQUEST_AUTHORIZE_GOOGLE_MAX) {
-          PluginHandle pluginHandle = getBridge().getPlugin("SocialLogin");
-          if (pluginHandle != null) {
-          Plugin plugin = pluginHandle.getInstance();
-          if (plugin instanceof SocialLoginPlugin) {
-          ((SocialLoginPlugin) plugin).handleGoogleLoginIntent(requestCode, data);
-          }
-          }
-          }
-          }
-
-          @Override
-          public void IHaveModifiedTheMainActivityForTheUseWithSocialLoginPlugin() {}
-          }
-          JAVA
-          fi
           if [ -d "android-res" ] && [ -d "android/app/src/main/res" ]; then
             rm -f android/app/src/main/res/drawable*/ic_launcher*
             cp -rf android-res/* android/app/src/main/res/
@@ -176,17 +129,7 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
-          for attempt in 1 2 3; do
-            if ./gradlew --no-daemon --stacktrace assembleRelease assembleDebug; then
-              exit 0
-            fi
-            if [ "$attempt" -lt 3 ]; then
-              echo "Gradle dependency/build attempt $attempt failed; retrying in $((attempt * 30)) seconds."
-              sleep $((attempt * 30))
-            fi
-          done
-          echo "::error::Gradle build failed after 3 attempts."
-          exit 1
+          ./gradlew assembleRelease assembleDebug
 
       - name: Sign, align & checksum release APK
         id: sign
@@ -252,15 +195,13 @@ jobs:
             ${{ steps.sign.outputs.sha_path }}
           retention-days: 30
 
-      - name: Publish GitHub Release for APK build
-        if: steps.sign.outputs.apk_path != ''
+      - name: Publish GitHub Release for signed build
+        if: steps.sign.outputs.is_signed == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('v{0}', steps.version.outputs.version_name) }}
           target_commitish: ${{ github.sha }}
-          prerelease: false
-          token: ${{ github.token }}
-          fail_on_unmatched_files: true
+          prerelease: ${{ !startsWith(github.ref, 'refs/tags/v') }}
           files: |
             ${{ steps.sign.outputs.apk_path }}
             ${{ steps.sign.outputs.sha_path }}

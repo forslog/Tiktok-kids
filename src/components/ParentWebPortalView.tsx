@@ -294,7 +294,7 @@ export const ParentWebPortalView: React.FC<ParentWebPortalViewProps> = ({
                     await onSignInGoogle();
                   } catch (err) {
                     setFormError(
-                      err instanceof Error && err.message
+                      err instanceof Error
                         ? err.message
                         : 'Connexion Google annulée ou bloquée par le navigateur.',
                     );

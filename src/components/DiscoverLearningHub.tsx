@@ -637,7 +637,7 @@ export const DiscoverLearningHub: React.FC<DiscoverLearningHubProps> = ({
                 return (
                   <article
                     key={course.id}
-                    className="kidtok-scroll-item p-4 rounded-2xl bg-zinc-900 border border-white/10 flex flex-col justify-between gap-4 hover:border-white/25 transition-colors"
+                    className="p-4 rounded-2xl bg-zinc-900 border border-white/10 flex flex-col justify-between gap-4 hover:border-white/25 transition-colors"
                   >
                     <div className="space-y-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -752,7 +752,7 @@ export const DiscoverLearningHub: React.FC<DiscoverLearningHubProps> = ({
                 return (
                   <article
                     key={exam.id}
-                    className="kidtok-scroll-item p-4 rounded-2xl bg-zinc-900 border border-white/10 flex flex-col justify-between gap-4"
+                    className="p-4 rounded-2xl bg-zinc-900 border border-white/10 flex flex-col justify-between gap-4"
                   >
                     <div className="space-y-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -869,7 +869,7 @@ export const DiscoverLearningHub: React.FC<DiscoverLearningHubProps> = ({
                 return (
                   <article
                     key={testItem.id}
-                    className="kidtok-scroll-item p-4 rounded-2xl bg-zinc-900 border border-white/10 flex flex-col justify-between gap-4"
+                    className="p-4 rounded-2xl bg-zinc-900 border border-white/10 flex flex-col justify-between gap-4"
                   >
                     <div className="space-y-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -962,7 +962,7 @@ export const DiscoverLearningHub: React.FC<DiscoverLearningHubProps> = ({
                 return (
                   <article
                     key={entry.id}
-                    className="kidtok-scroll-item p-4 rounded-2xl bg-zinc-900 border border-white/10 flex flex-col justify-between gap-3.5"
+                    className="p-4 rounded-2xl bg-zinc-900 border border-white/10 flex flex-col justify-between gap-3.5"
                   >
                     <div className="space-y-2">
                       <div className="flex items-center justify-between gap-2">
@@ -1053,14 +1053,12 @@ export const DiscoverLearningHub: React.FC<DiscoverLearningHubProps> = ({
                   key={video.id}
                   type="button"
                   onClick={() => onJumpToVideo(video.id, 0)}
-                  className="kidtok-scroll-item kidtok-scroll-item--video group relative aspect-[9/16] rounded-xl overflow-hidden bg-zinc-900 border border-white/10 text-left"
+                  className="group relative aspect-[9/16] rounded-xl overflow-hidden bg-zinc-900 border border-white/10 text-left"
                 >
                   {video.thumbnailUrl && (
                     <img
                       src={video.thumbnailUrl}
                       alt={copy.title}
-                      loading="lazy"
-                      decoding="async"
                       referrerPolicy="no-referrer"
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                     />

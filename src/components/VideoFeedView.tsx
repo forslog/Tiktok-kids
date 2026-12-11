@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import Hls from 'hls.js';
 import {
   ChevronDown,
   ChevronUp,
@@ -87,10 +86,6 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
   const [elapsedSec, setElapsedSec] = useState(0);
   const [previewFilterId, setPreviewFilterId] = useState<FilterId | null>(null);
   const [showEmbedFrame, setShowEmbedFrame] = useState(false);
-  const [actualDurationSec, setActualDurationSec] = useState<number | null>(null);
-  const [playbackError, setPlaybackError] = useState<string | null>(null);
-  const videoElementRef = useRef<HTMLVideoElement | null>(null);
-  const lastSyncedPositionRef = useRef(0);
   const [commentInput, setCommentInput] = useState('');
   const [commentError, setCommentError] = useState<string | null>(null);
   const [reportConfirmId, setReportConfirmId] = useState<string | null>(null);
@@ -128,56 +123,11 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
 
   useEffect(() => {
     setPreviewFilterId(null);
-    // External links must open in their provider's player, not remain on the thumbnail.
-    setShowEmbedFrame(Boolean(currentVideo?.embedUrl));
+    setShowEmbedFrame(false);
     setElapsedSec(0);
-    setActualDurationSec(null);
-    setPlaybackError(null);
-    lastSyncedPositionRef.current = 0;
     setCommentError(null);
     setReportConfirmId(null);
-  }, [currentVideo?.id, currentVideo?.embedUrl]);
-
-  useEffect(() => {
-    const source = currentVideo?.localVideoUrl;
-    const video = videoElementRef.current;
-    if (!source || !video) return;
-
-    const isHlsSource = /\.m3u8(?:$|\?)/i.test(source);
-    if (isHlsSource && Hls.isSupported()) {
-      const hls = new Hls({
-        enableWorker: true,
-        capLevelToPlayerSize: true,
-        maxBufferLength: 20,
-        backBufferLength: 30,
-      });
-      hls.on(Hls.Events.ERROR, (_event, data) => {
-        if (data.fatal) {
-          setPlaybackError('Impossible de lire ce flux HLS. Vérifiez sa disponibilité et ses autorisations CORS.');
-          setIsPlaying(false);
-        }
-      });
-      hls.loadSource(source);
-      hls.attachMedia(video);
-      return () => {
-        hls.destroy();
-        video.pause();
-        video.removeAttribute('src');
-        video.load();
-      };
-    }
-
-    if (isHlsSource && video.canPlayType('application/vnd.apple.mpegurl')) {
-      video.src = source;
-    } else if (!isHlsSource) {
-      video.src = source;
-    }
-    return () => {
-      video.pause();
-      video.removeAttribute('src');
-      video.load();
-    };
-  }, [currentVideo?.id, currentVideo?.localVideoUrl]);
+  }, [currentVideo?.id]);
 
   useEffect(() => {
     if (!currentVideo || !isPlaying || musicMuted || activeTrack.id === 'none') {
@@ -189,9 +139,7 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
   }, [currentVideo?.id, isPlaying, musicMuted, activeTrack.id]);
 
   useEffect(() => {
-    // An iframe does not expose reliable playback state or currentTime.
-    // Do not fabricate watch progress for externally hosted videos.
-    if (!currentVideo || currentVideo.embedUrl || currentVideo.localVideoUrl || !isPlaying) return;
+    if (!currentVideo || !isPlaying) return;
     const timer = window.setInterval(() => {
       setElapsedSec((prev) => prev + 1);
     }, 1000);
@@ -199,7 +147,7 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
   }, [currentVideo, isPlaying]);
 
   useEffect(() => {
-    if (!currentVideo || currentVideo.embedUrl || currentVideo.localVideoUrl || elapsedSec === 0) return;
+    if (!currentVideo || elapsedSec === 0) return;
     if (elapsedSec >= currentVideo.durationSec) {
       if (lastLoggedVideoRef.current !== currentVideo.id) {
         lastLoggedVideoRef.current = currentVideo.id;
@@ -275,10 +223,9 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
   };
 
   const isLiked = currentVideo ? likedVideoIds.includes(currentVideo.id) : false;
-  const progressDuration = actualDurationSec || currentVideo?.durationSec || 0;
   const progressPct =
-    progressDuration > 0
-      ? Math.min(100, Math.round((elapsedSec / progressDuration) * 100))
+    currentVideo && currentVideo.durationSec > 0
+      ? Math.min(100, Math.round((elapsedSec / currentVideo.durationSec) * 100))
       : 0;
 
   return (
@@ -431,58 +378,19 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
             <div className="relative aspect-[9/16] w-full bg-slate-950 rounded-3xl overflow-hidden border border-slate-200 shadow-sm">
               {showEmbedFrame && currentVideo.embedUrl ? (
                 <iframe
-                  key={currentVideo.id}
                   src={currentVideo.embedUrl}
                   title={currentVideo.title}
                   className="w-full h-full border-0"
-                  loading="eager"
-                  referrerPolicy="strict-origin-when-cross-origin"
-                  allow="autoplay; encrypted-media; picture-in-picture; fullscreen; web-share"
-                  allowFullScreen
-                  sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"
+                  allow="autoplay; encrypted-media; picture-in-picture"
+                  sandbox="allow-scripts allow-same-origin allow-presentation"
                 />
               ) : currentVideo.localVideoUrl ? (
                 <video
-                  ref={videoElementRef}
-                  src={/\.m3u8(?:$|\?)/i.test(currentVideo.localVideoUrl) && Hls.isSupported()
-                    ? undefined
-                    : currentVideo.localVideoUrl}
+                  src={currentVideo.localVideoUrl}
                   autoPlay={isPlaying}
-                  loop={false}
+                  loop
                   muted={musicMuted}
                   playsInline
-                  preload="auto"
-                  onLoadedMetadata={(event) => {
-                    const duration = event.currentTarget.duration;
-                    if (Number.isFinite(duration) && duration > 0) {
-                      setActualDurationSec(Math.floor(duration));
-                    }
-                  }}
-                  onCanPlay={(event) => {
-                    if (isPlaying) {
-                      void event.currentTarget.play().catch(() => setIsPlaying(false));
-                    }
-                  }}
-                  onTimeUpdate={(event) => {
-                    const position = Math.floor(event.currentTarget.currentTime);
-                    setElapsedSec(position);
-                    if (position >= lastSyncedPositionRef.current + 8) {
-                      lastSyncedPositionRef.current = position;
-                      onSyncDevicePosition(currentVideo, position);
-                    }
-                  }}
-                  onEnded={(event) => {
-                    const duration = Number.isFinite(event.currentTarget.duration)
-                      ? Math.floor(event.currentTarget.duration)
-                      : elapsedSec;
-                    onLogWatch(currentVideo, duration, true);
-                    onSyncDevicePosition(currentVideo, 0);
-                    setElapsedSec(0);
-                  }}
-                  onError={() => {
-                    setPlaybackError('Le format ou le serveur ne permet pas la lecture de ce média dans KidTok.');
-                    setIsPlaying(false);
-                  }}
                   style={{ filter: effectiveFilter.cssFilter }}
                   className="w-full h-full object-cover"
                 />
@@ -513,30 +421,19 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
                 </div>
               )}
 
-              {playbackError && (
-                <div role="alert" className="absolute inset-0 z-10 flex items-center justify-center bg-slate-950/90 p-6 text-center">
-                  <div className="max-w-xs space-y-2">
-                    <p className="text-sm font-semibold text-white">Lecture indisponible</p>
-                    <p className="text-xs leading-relaxed text-slate-200">{playbackError}</p>
-                  </div>
-                </div>
-              )}
-
               {/* Contrast Scrim */}
               <div className="pointer-events-none absolute inset-x-0 bottom-0 h-60 bg-gradient-to-t from-black/90 via-black/60 to-transparent" />
 
               {/* Top Overlay Controls */}
               <div className="absolute top-3 inset-x-3 flex items-center justify-between gap-2">
-                {!showEmbedFrame && (
-                  <button
-                    type="button"
-                    onClick={() => setIsPlaying((p) => !p)}
-                    aria-label={isPlaying ? 'Mettre en pause' : 'Lire la vidéo'}
-                    className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-sm hover:bg-black/75 transition-colors"
-                  >
-                    {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => setIsPlaying((p) => !p)}
+                  aria-label={isPlaying ? 'Mettre en pause' : 'Lire la vidéo'}
+                  className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-sm hover:bg-black/75 transition-colors"
+                >
+                  {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+                </button>
 
                 <div className="flex items-center gap-2">
                   {currentVideo.embedUrl && (
@@ -548,16 +445,14 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
                       {showEmbedFrame ? 'Aperçu KidTok' : 'Lecteur intégré'}
                     </button>
                   )}
-                  {!showEmbedFrame && (
-                    <button
-                      type="button"
-                      onClick={() => setMusicMuted((m) => !m)}
-                      aria-label={musicMuted ? 'Activer la musique dynamique' : 'Couper la musique'}
-                      className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-sm hover:bg-black/75 transition-colors"
-                    >
-                      {musicMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => setMusicMuted((m) => !m)}
+                    aria-label={musicMuted ? 'Activer la musique dynamique' : 'Couper la musique'}
+                    className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-sm hover:bg-black/75 transition-colors"
+                  >
+                    {musicMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+                  </button>
                 </div>
               </div>
 
@@ -594,7 +489,7 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
                   <div className="flex items-center justify-between text-xs text-slate-200">
                     <span>{currentVideo.creatorName}</span>
                     <span className="font-mono tabular-nums">
-                      0:{String(elapsedSec).padStart(2, '0')} / 0:{String(actualDurationSec || currentVideo.durationSec).padStart(2, '0')}
+                      0:{String(elapsedSec).padStart(2, '0')} / 0:{String(currentVideo.durationSec).padStart(2, '0')}
                     </span>
                   </div>
                   {activeTrack.id !== 'none' && (

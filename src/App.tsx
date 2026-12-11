@@ -5,7 +5,6 @@ import {
   Film,
   Globe,
   PlayCircle,
-  Plus,
   QrCode,
   Shield,
   User as UserIcon,
@@ -39,7 +38,6 @@ import {
   createVideoDoc,
   deleteVideoDoc,
   ensureFamilySeeded,
-  fetchLatestVideosFromServer,
   saveFamilyMeta,
   saveProfileDoc,
   subscribeFamilySpace,
@@ -319,19 +317,6 @@ function AppContent() {
       interestFilter,
     );
   }, [videos, activeProfile, strictWhitelistMode, activityLogs, interestFilter]);
-
-  const handleRefreshChildFeed = useCallback(async (): Promise<boolean> => {
-    if (!firebaseUser) return false;
-    try {
-      const latestVideos = await fetchLatestVideosFromServer(firebaseUser.uid);
-      setVideos(latestVideos);
-      return true;
-    } catch (error) {
-      // Keep the locally persisted catalogue and let the child continue offline.
-      console.warn('Feed refresh used the device cache because the server is unavailable.', error);
-      return false;
-    }
-  }, [firebaseUser]);
 
   const appendLog = useCallback(
     (log: ActivityLogItem) => {
@@ -937,7 +922,6 @@ function AppContent() {
           onLogWatch={handleLogWatch}
           onLogStudyActivity={handleLogStudyActivity}
           onSyncDevicePosition={handleSyncDevicePosition}
-          onRefreshVideos={handleRefreshChildFeed}
           onPublishVideo={handlePublishStudioVideo}
           onOpenParentMode={() => handleSwitchInterfaceMode('parent')}
           onOpenPairingModal={() => setPairingModalOpen(true)}
@@ -998,17 +982,7 @@ function AppContent() {
             })}
           </nav>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setActiveView('admin')}
-              aria-label="Ajouter une vidéo pour les enfants"
-              className="px-3 py-2 bg-blue-600 text-white text-xs font-semibold rounded-lg hover:bg-blue-700 transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0"
-            >
-              <Plus className="w-4 h-4" aria-hidden="true" />
-              <span className="hidden sm:inline">Ajouter une vidéo</span>
-              <span className="sm:hidden">Ajouter</span>
-            </button>
+          <div className="flex items-center shrink-0">
             <button
               type="button"
               onClick={() => setProfileModalOpen(true)}

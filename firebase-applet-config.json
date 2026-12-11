@@ -1,12 +1,12 @@
 {
-  "projectId": "kidtok-1a2a6",
-  "appId": "1:233689495187:web:568683cd88d88482827f66",
-  "apiKey": "AIzaSyCpr_vB1ZkO_KhtNjq8rUJ6X_cNtkU4sLQ",
-  "authDomain": "kidtok-1a2a6.firebaseapp.com",
-  "firestoreDatabaseId": "(default)",
-  "storageBucket": "kidtok-1a2a6.firebasestorage.app",
-  "messagingSenderId": "233689495187",
-  "measurementId": "G-40TWB8R7ZG",
-  "oAuthClientId": "233689495187-vuu8b8ke8qn88drhsgupedr1hro5nmm9.apps.googleusercontent.com",
+  "projectId": "proven-amphora-z7jcg",
+  "appId": "1:856160742163:web:b00dadb7e13f0e2dcd48e6",
+  "apiKey": "AIzaSyCGGhN03obAayM97oczr3lqW7agtQNfG_4",
+  "authDomain": "proven-amphora-z7jcg.firebaseapp.com",
+  "firestoreDatabaseId": "ai-studio-tiktokkids-1471f810-cf02-40de-8d11-4dcbcef4d509",
+  "storageBucket": "proven-amphora-z7jcg.firebasestorage.app",
+  "messagingSenderId": "856160742163",
+  "measurementId": "",
+  "oAuthClientId": "856160742163-ou2g4ukmqdq3rrfieb6cv4lhcrnpmq2i.apps.googleusercontent.com",
   "recaptchaSiteKey": ""
 }

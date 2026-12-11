@@ -52,34 +52,20 @@ export function getLocalizedVideoCopy(
  * Extracts the first supported video platform URL from pasted text
  * (handles share captions copied from TikTok/Instagram/YouTube/Snapchat/Facebook).
  */
-function isDirectMediaUrl(candidate: string): boolean {
-  try {
-    const url = new URL(candidate);
-    return (
-      (url.protocol === 'https:' || url.protocol === 'http:') &&
-      !url.username &&
-      !url.password &&
-      /\.(?:mp4|m4v|webm|m3u8)$/i.test(url.pathname)
-    );
-  } catch {
-    return false;
-  }
-}
-
 export function extractSupportedUrlFromText(rawText: string): string | null {
   const trimmed = rawText.trim();
   if (!trimmed) return null;
 
-  if (parseVideoPlatformUrl(trimmed) || isDirectMediaUrl(trimmed)) {
+  if (parseVideoPlatformUrl(trimmed)) {
     return trimmed;
   }
 
-  const matches = trimmed.match(/https?:\/\/[^\s<>"{}|\\^\x60]+/gi);
+  const matches = trimmed.match(/https?:\/\/[^\s<>"{}|\\^`[\]]+/gi);
   if (!matches) return null;
 
   for (const candidate of matches) {
     const cleaned = candidate.replace(/[.,;!?)]+$/, '');
-    if (parseVideoPlatformUrl(cleaned) || isDirectMediaUrl(cleaned)) {
+    if (parseVideoPlatformUrl(cleaned)) {
       return cleaned;
     }
   }
@@ -132,7 +118,7 @@ const CATEGORY_TRANSLATIONS: Record<
 export function buildFallbackTranslations(params: {
   baseTitle: string;
   baseDescription?: string;
-  platform: PlatformId;
+  platform: Exclude<PlatformId, 'lumiclip'>;
   category: VideoCategory;
   creatorName: string;
 }): Record<SupportedLanguage, LocalizedVideoText> {

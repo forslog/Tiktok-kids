@@ -42,25 +42,3 @@
   }
 }
 
-
-/* Keep long child-app catalogues responsive on mobile and low-memory devices. */
-.kidtok-scroll-item {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 280px;
-}
-
-.kidtok-scroll-item--video {
-  contain-intrinsic-size: auto 320px;
-}
-
-.kidtok-scroll-area {
-  -webkit-overflow-scrolling: touch;
-  overscroll-behavior-y: contain;
-  scrollbar-gutter: stable;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .kidtok-scroll-item {
-    scroll-behavior: auto;
-  }
-}

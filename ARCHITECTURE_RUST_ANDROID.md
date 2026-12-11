@@ -62,7 +62,7 @@ Notes Android :
 ### 2. Web (`signInWithPopup` / `signInWithRedirect`)
 L'authentification Google Web n'utilise **pas** de SHA-1/SHA-256 : elle repose sur les **Domaines autorisés** dans **Firebase Console → Authentication → Settings → Authorized domains** :
 - `localhost`
-- `kidtok-1a2a6.firebaseapp.com`
+- `gen-lang-client-0405000169.firebaseapp.com`
 - `ais-dev-k5wc5rep46hhjjkdqzmr4m-247033300688.europe-west1.run.app`
 - `ais-pre-k5wc5rep46hhjjkdqzmr4m-247033300688.europe-west1.run.app`
 
